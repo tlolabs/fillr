@@ -85,7 +85,7 @@ FILLR now has native update controls backed by Sparkle on macOS and the shared T
 | Windows 10 build 19041+ | x64, ARM64 | Manual ZIP downloads only |
 | Linux, glibc 2.39+ | x86-64, ARM64 | Signed/attested AppImage with verified atomic replacement and backup |
 
-Hosted native CI runs once weekly on Sunday morning Pacific for newly introduced version tags. It builds supported Linux and Windows targets and performs basic startup smoke checks. It does not build macOS, run full regression suites, retry jobs automatically, sign artifacts, or create releases. It attaches verified direct downloads to matching existing releases. Legacy workflows are inactive under `.github/workflow-archive/2026-11-08/`; GitHub-managed security services remain separate.
+Hosted native CI runs once weekly on Thursday morning Pacific for newly introduced version tags. It builds supported Linux and Windows targets and performs basic startup smoke checks. It does not build macOS, run full regression suites, retry jobs automatically, sign artifacts, or create releases. It attaches verified direct downloads to matching existing releases. Legacy workflows are inactive under `.github/workflow-archive/2026-11-08/`; GitHub-managed security services remain separate.
 
 Releases are built, verified, and published separately under an owner instruction. Each platform can be released independently after its build, packaging, integrity, and available required functional checks pass. Unsigned manual downloads are not eligible for automatic updates. A Developer ID signature on a manual Mac download does not configure Sparkle trust or establish installed-upgrade qualification.
 
