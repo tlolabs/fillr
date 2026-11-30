@@ -95,8 +95,6 @@ def publish(directory):
     release = json.loads(gh('api', f'repos/{repo}/releases/tags/{tag}'))
     if release['draft'] or release['tag_name'] != tag:
         raise ValueError('Requires existing published release for exact tag')
-    if target.startswith('windows') and (not release['prerelease'] or release['name'] != f'FILLR {tag[1:]} unsigned downloads'):
-        raise ValueError('Unsigned Windows requires existing unsigned-download prerelease channel; production signing required otherwise')
     # Unique target-scoped evidence names; do not edit shared release notes or Latest.
     evidence_file = directory / f'FILLR-{tag}-{target}-verification.json'
     evidence_file.write_bytes(receipt.read_bytes())

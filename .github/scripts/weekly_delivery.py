@@ -18,11 +18,8 @@ def mac_ready(release, tag):
                     for a in release.get('assets', [])))
 
 
-def ready_target(api, release, item):
+def ready_target(api, item):
     if api.repo.lower().endswith('/fillr') and item['target'].startswith('windows'):
-        # Preserve the existing explicit unsigned-download channel restriction.
-        if not release.get('prerelease') or release.get('name') != f"FILLR {item['tag'][1:]} unsigned downloads":
-            return False
         source = api.request(f"{api.root}/contents/script/release_windows.ps1?ref={item['sha']}")
         if source.get('encoding') != 'base64':
             raise legacy.GateError('Unexpected packaging script encoding')
@@ -47,7 +44,7 @@ def select(api, pattern, targets, baseline):
     deferred = 0
     for item in matrix['include']:
         release = releases.get(item['tag'], {})
-        if not mac_ready(release, item['tag']) or not ready_target(api, release, item):
+        if not mac_ready(release, item['tag']) or not ready_target(api, item):
             deferred += 1
             print(f"Waiting for release prerequisites: {item['tag']} ({item['target']})", file=sys.stderr)
             continue

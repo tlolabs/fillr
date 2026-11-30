@@ -36,6 +36,9 @@ fn run() -> Result<()> {
     {
         return Err("Unknown updater command".into());
     }
+    if cfg!(target_os = "windows") && command != "enable" && command != "disable" {
+        return Err("Automatic updates are disabled on Windows. Download the official ZIP from GitHub Releases.".into());
+    }
     let directory = cache_directory()?;
     fs::create_dir_all(&directory)?;
     let state_path = directory.join("state.json");

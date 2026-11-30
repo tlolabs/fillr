@@ -42,7 +42,8 @@
       "workflow_id": 374800268,
       "original_path": ".github/workflows/release-updates.yml",
       "archive_path": ".github/workflow-archive/2026-11-08/release-updates.yml",
-      "sha256": "b96dbcbe48901a824a7019deed8d7179f9ecb169cb8c5c2dcd90f4c2d83f8de8"
+      "sha256": "d53bb191139a8d83a3d7a80e0a23cc2bae70e04561657a06c5939ee463e6f69f",
+      "original_sha256": "b96dbcbe48901a824a7019deed8d7179f9ecb169cb8c5c2dcd90f4c2d83f8de8"
     }
   ]
 }

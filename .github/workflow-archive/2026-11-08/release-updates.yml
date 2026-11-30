@@ -59,76 +59,6 @@ jobs:
       - name: Remove temporary signing keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/fillr-signing.keychain-db" || true
-  windows:
-    needs: policy
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: windows-2025
-            qt_arch: win64_msvc2022_64
-            msystem: UCRT64
-            packages: make diffutils patch mingw-w64-ucrt-x86_64-gcc
-          - arch: arm64
-            runner: windows-11-arm
-            qt_arch: win64_msvc2022_arm64
-            msystem: CLANGARM64
-            packages: make diffutils patch mingw-w64-clang-aarch64-clang
-    runs-on: ${{ matrix.runner }}
-    environment: production-signing
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          arch: ${{ matrix.qt_arch }}
-          cache: true
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: ${{ matrix.msystem }}
-          update: true
-          install: ${{ matrix.packages }}
-      - name: Test Rust engine
-        run: cargo test --locked -p fillr-core
-      - name: Import existing Authenticode certificate
-        shell: pwsh
-        env:
-          WINDOWS_CERTIFICATE_PFX_B64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_B64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          if (-not $env:WINDOWS_CERTIFICATE_PFX_B64) { throw 'Trusted Windows signing credentials are unavailable.' }
-          $path = Join-Path $env:RUNNER_TEMP 'fillr-signing.pfx'
-          try {
-            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX_B64))
-            $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
-            $cert = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password $password
-            "WINDOWS_SIGNING_THUMBPRINT=$($cert.Thumbprint)" | Out-File $env:GITHUB_ENV -Append
-          } finally { Remove-Item $path -ErrorAction SilentlyContinue }
-      - name: Build probe
-        shell: msys2 {0}
-        run: ./script/build_ffprobe_windows.sh
-      - name: Package and verify signed MSIX
-        shell: pwsh
-        run: ./script/release_windows.ps1 -Architecture ${{ matrix.arch }} -Production
-      - name: Test Qt settings
-        shell: pwsh
-        run: ctest --test-dir target/qt-windows-${{ matrix.arch }} -C Release -R '^fillr_qt_settings$' --output-on-failure
-      - name: Best-effort Qt accessibility checks
-        continue-on-error: true
-        shell: pwsh
-        run: ctest --test-dir target/qt-windows-${{ matrix.arch }} -C Release -R '^fillr_qt_accessibility$' --output-on-failure
-      - uses: actions/upload-artifact@v4
-        with:
-          name: signed-windows-${{ matrix.arch }}
-          path: dist/FILLR-*-windows-${{ matrix.arch }}.msix*
-          if-no-files-found: error
-      - name: Remove imported certificate
-        if: always()
-        shell: pwsh
-        run: |
-          if ($env:WINDOWS_SIGNING_THUMBPRINT) { Remove-Item "Cert:\CurrentUser\My\$env:WINDOWS_SIGNING_THUMBPRINT" -ErrorAction SilentlyContinue }
   linux:
     needs: policy
     strategy:
@@ -185,7 +115,7 @@ jobs:
         if: always()
         run: rm -rf "$RUNNER_TEMP/fillr-gnupg"
   assemble:
-    needs: [macos, windows, linux]
+    needs: [macos, linux]
     runs-on: ubuntu-24.04
     environment: production-signing
     steps:

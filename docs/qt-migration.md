@@ -10,7 +10,7 @@ The production macOS 13+ application remains the SwiftUI/AppKit implementation i
 | Media policy, sorting, appearance | `SettingsDialog`, `SettingsStore`, Rust engine settings ABI |
 | Refresh, progress, preview, build, open export | `MainWindow`, `EngineWorker`, Rust engine ABI |
 | Ready notification and floating progress | Qt system tray on Windows, libnotify on Linux, Qt tool window |
-| Windows signed MSIX and Linux AppImage updates | `UpdateService`, `WindowsInstaller`, bundled `fillr-update` helper |
+| Legacy Windows update verification and Linux AppImage updates | `UpdateService`, `WindowsInstaller`, bundled `fillr-update` helper |
 | Single instance activation | Qt local server/socket |
 
 Qt work runs on a worker thread and the Rust core retains scan, allocation, export, recovery, and media probe logic. The update helper retains manifest verification and publisher policy. The internal Mac app excludes update controls and helpers.

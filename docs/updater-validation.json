@@ -61,7 +61,7 @@
     "Resolve circular publication/native installed-upgrade evidence gate; proposed sequencing change requires approval after automatic review rejection",
     "Create updater-enabled VERSION A (published v0.1.0 has no updater), then stable VERSION B through the normal approved production pipeline",
     "Perform real macOS discovery/download/install/relaunch and post-update regression/failure checks",
-    "Configure Windows publisher/certificate and Linux signing credentials; native qualification remains required"
+    "Configure Linux signing credentials; native Mac/Linux qualification remains required"
   ],
   "published": false,
   "production_ready": false,

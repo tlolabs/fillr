@@ -1,4 +1,4 @@
-param([ValidateSet('x64','arm64')][string]$Architecture = 'x64', [switch]$Production, [switch]$SmokeOnly)
+param([ValidateSet('x64','arm64')][string]$Architecture = 'x64', [switch]$SmokeOnly)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $rid = "win-$Architecture"
@@ -87,10 +87,6 @@ try {
     }
     python (Join-Path $root 'script/verify_windows_runtime.py') $publish
     Assert-NativeSuccess 'Self-contained compiler runtime verification'
-    if ($Production) {
-        & (Join-Path $PSScriptRoot 'package_windows_update.ps1') -Directory $publish -Architecture $Architecture -Version $version
-        return
-    }
     $zip = Join-Path $root "dist/FILLR-$rid-unsigned.zip"
     if (Test-Path $zip) { Remove-Item $zip }
     Compress-Archive -Path (Join-Path $publish '*') -DestinationPath $zip

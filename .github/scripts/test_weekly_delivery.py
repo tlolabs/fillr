@@ -40,16 +40,20 @@ class DeliveryTests(unittest.TestCase):
         with patch.object(d.legacy.Gate,'mark') as mark:
             self.assertEqual(d.finalize(api,{'include':[ITEM]},1,1,'url'),1)
             mark.assert_not_called()
-    def test_fillr_unsigned_restriction_preserved(self):
-        api=MagicMock(repo='tlolabs/fillr',root='repos/tlolabs/fillr')
-        self.assertFalse(d.ready_target(api,RELEASE,dict(ITEM,target='windows-x64')))
-        api.request.assert_not_called()
     def test_fillr_windows_requires_packaging_support(self):
         import base64
         api=MagicMock(repo='tlolabs/fillr',root='repos/tlolabs/fillr')
-        release=dict(RELEASE,prerelease=True,name='FILLR 1.0.7 unsigned downloads')
         for script,expected in [('param([switch]$SmokeOnly)',True),('old script',False)]:
             api.request.return_value={'encoding':'base64','content':base64.b64encode(script.encode()).decode()}
-            self.assertEqual(d.ready_target(api,release,dict(ITEM,target='windows-x64')),expected)
+            self.assertEqual(d.ready_target(api,dict(ITEM,target='windows-x64')),expected)
+
+    def test_fillr_stable_release_can_queue_windows(self):
+        import base64
+        item=dict(ITEM,target='windows-x64')
+        api=MagicMock(repo='tlolabs/fillr',root='repos/tlolabs/fillr')
+        api.pages.return_value=[dict(RELEASE, prerelease=False, name='FILLR 1.0.7')]
+        api.request.return_value={'encoding':'base64','content':base64.b64encode(b'param([switch]$SmokeOnly)').decode()}
+        with patch.object(d.legacy.Gate,'select',return_value=({'include':[item]},{})):
+            self.assertEqual(d.select(api,'v.*',['windows-x64'],dict(BASE,repository=api.repo))[0],{'include':[item]})
 
 if __name__=='__main__': unittest.main()

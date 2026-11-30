@@ -9,8 +9,14 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_wrong_tag_cannot_publish(self):
         with self.assertRaises(ValueError): preflight('v99.99.99')
     def test_unconfigured_production_trust_cannot_publish(self):
-        with patch('release_updates.trust',return_value={'keys':{},'identities':{'windows':'UNCONFIGURED'}}):
+        with patch('release_updates.trust',return_value={'keys':{}}):
             with self.assertRaises(ValueError): preflight('v'+version())
+    def test_windows_trust_is_not_needed_for_production_preflight(self):
+        import base64
+        t={'keys':{'test':base64.b64encode(bytes(32)).decode()},'identities':{'macos':'test','linux':'test'}}
+        with patch('release_updates.trust',return_value=t):
+            self.assertEqual(preflight('v'+version()),(version(),t))
+        self.assertEqual({target[0] for target in TARGETS},{'linux','macos'})
     def test_build_success_is_not_upgrade_qualification(self):
         with tempfile.TemporaryDirectory() as directory:
             p=pathlib.Path(directory);ledger=p/'ledger.json';ledger.write_text(json.dumps({'targets':{}}))

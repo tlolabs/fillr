@@ -92,18 +92,31 @@ class PackageTests(unittest.TestCase):
             pkg.publish(self.root)
         self.assertFalse(any(call.args[:2]==('release','upload') for call in gh.call_args_list))
 
-    def test_unsigned_windows_cannot_enter_stable_release(self):
-        path=self.artifact()
+    def test_unsigned_windows_is_manual_on_existing_stable_release(self):
         windows_name=pkg.ASSETS['windows-x64']
-        path.rename(self.root/windows_name)
-        (self.root/(path.name+'.sha256')).rename(self.root/(windows_name+'.sha256'))
-        (self.root/(windows_name+'.sha256')).write_text(f'{pkg.sha(self.root/windows_name)}  {windows_name}\n')
-        evidence=json.loads((self.root/'verification.json').read_text())
-        evidence.update(target='windows-x64', package=windows_name)
-        (self.root/'verification.json').write_text(json.dumps(evidence))
-        with patch.dict(os.environ, PACKAGE_TARGET='windows-x64'), patch.object(pkg, 'validate'), patch.object(pkg, 'gh', side_effect=[json.dumps({'sha':'a'*40}), json.dumps({'draft':False, 'tag_name':'v1.0.4', 'name':'FILLR 1.0.4', 'prerelease':False, 'assets':[]})]) as gh, self.assertRaisesRegex(ValueError, 'Unsigned Windows'):
+        package=self.root/windows_name
+        self.windows_zip().rename(package)
+        digest=pkg.sha(package)
+        (self.root/(windows_name+'.sha256')).write_text(f'{digest}  {windows_name}\n')
+        (self.root/'verification.json').write_text(json.dumps(dict(tag='v1.0.4', sha='a'*40,
+            target='windows-x64', package=windows_name, sha256=digest, runtime='passed',
+            distribution='direct download; not an authenticated update')))
+
+        def fake(*args):
+            if args[0]=='api':
+                if '/commits/' in args[1]:
+                    return json.dumps({'sha':'a'*40})
+                return json.dumps({'draft':False,'tag_name':'v1.0.4','name':'FILLR 1.0.4','prerelease':False,'assets':[]})
+            if args[:2]==('release','download'):
+                name=args[args.index('--pattern')+1]
+                (Path(args[args.index('--dir')+1])/name).write_bytes((self.root/name).read_bytes())
+            return ''
+
+        with patch.dict(os.environ, PACKAGE_TARGET='windows-x64'), patch.object(pkg,'gh',side_effect=fake) as gh:
             pkg.publish(self.root)
-        self.assertEqual(gh.call_count, 2)
+        uploads=[Path(call.args[3]).name for call in gh.call_args_list if call.args[:2]==('release','upload')]
+        self.assertCountEqual(uploads,[windows_name,windows_name+'.sha256','FILLR-v1.0.4-windows-x64-verification.json'])
+        self.assertFalse(any(call.args[:2] in [('release','edit'),('release','create')] for call in gh.call_args_list))
 
     def test_stage_checks_identity_and_creates_receipt(self):
         package=self.artifact()

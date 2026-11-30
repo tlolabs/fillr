@@ -4,7 +4,7 @@
   "keys": {},
   "identities": {
     "macos": "com.tlolabs.fillr",
-    "windows": "UNCONFIGURED",
+    "windows": "",
     "linux": "com.tlolabs.fillr"
   }
 }

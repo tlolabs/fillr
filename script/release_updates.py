@@ -3,8 +3,8 @@
 import argparse, base64, datetime as dt, hashlib, json, pathlib, plistlib, subprocess, zipfile
 from version import ROOT, version
 
-TARGETS = [('macos','universal','zip','13.0.0'),('windows','x64','msix','10.0.19041'),
-           ('windows','arm64','msix','10.0.19041'),('linux','x86_64','AppImage','2.39.0'),('linux','aarch64','AppImage','2.39.0')]
+TARGETS = [('macos','universal','zip','13.0.0'),
+           ('linux','x86_64','AppImage','2.39.0'),('linux','aarch64','AppImage','2.39.0')]
 def digest(path):
     h=hashlib.sha256()
     with path.open('rb') as f:
@@ -15,8 +15,8 @@ def preflight(tag):
     v=version()
     if tag!='v'+v: raise ValueError('Tag differs from authoritative version')
     t=trust()
-    if not t['keys'] or t['identities']['windows']=='UNCONFIGURED':
-        raise ValueError('Production requires pinned FILLR Ed25519 keys and the trusted Windows publisher in updates/trust.json')
+    if not t['keys']:
+        raise ValueError('Production requires pinned FILLR Ed25519 keys in updates/trust.json')
     for key in t['keys'].values():
         if len(base64.b64decode(key,validate=True))!=32: raise ValueError('Invalid public key')
     return v,t
@@ -47,7 +47,7 @@ def assemble(directory,tag):
                 if not info.get('SURequireSignedFeed') or not info.get('SUVerifyUpdateBeforeExtraction') or info.get('SUPublicEDKey') not in t['keys'].values():
                     raise ValueError('Mac bundle trust configuration mismatch')
             if not (directory/'appcast.xml').is_file(): raise ValueError('Signed Sparkle appcast missing')
-        target = 'macos-universal' if platform=='macos' else ('windows-'+arch+'-msix' if platform=='windows' else 'linux-'+{'x86_64':'x64','aarch64':'arm64'}[arch]+'-appimage')
+        target = 'macos-universal' if platform=='macos' else 'linux-'+{'x86_64':'x64','aarch64':'arm64'}[arch]+'-appimage'
         manifest['assets'][target]=dict(platform=platform,architecture={'x64':'x86_64','arm64':'aarch64'}.get(arch,arch),minimum_os=('0.0.0' if platform=='linux' else min_os),minimum_glibc=(min_os if platform=='linux' else None),filename=name,
             url=f"https://github.com/{t['repository']}/releases/download/{tag}/{name}",size=path.stat().st_size,sha256=digest(path),
             format=extension,identity=t['identities'][platform])

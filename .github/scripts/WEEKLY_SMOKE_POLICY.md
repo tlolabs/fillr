@@ -242,7 +242,6 @@ Local verification: 109 offline Python tests, actionlint, and diff checks
 passed. Hosted native execution/publication remains unverified until the
 next eligible scheduled run; this is not an artifact qualification report.
 
-FILLR Windows additionally waits for the existing authorized unsigned-download
-prerelease channel and a tagged packaging script supporting SmokeOnly.
-Current v1.0.3 does not meet those Windows prerequisites; its Linux targets
-remain independent. Stable Windows publication requires trusted signing.
+FILLR Windows requires a tagged packaging script supporting SmokeOnly. Verified
+Windows ZIPs attach as unsigned manual downloads to the matching published
+release, stable or prerelease, without changing Latest or updater metadata.
