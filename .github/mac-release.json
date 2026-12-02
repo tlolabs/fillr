@@ -1,0 +1,9 @@
+{
+  "bundles": {
+    "com.tlolabs.fillr": {
+      "zip": {
+        "universal": "FILLR-{version}-macos-universal-notarized.zip"
+      }
+    }
+  }
+}
