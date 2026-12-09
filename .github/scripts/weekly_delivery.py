@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Weekly package delivery gate: wait for Mac release and record publication outcomes."""
+"""Select weekly packages for published releases and record delivery outcomes."""
 import argparse
 import base64
 import json
@@ -8,14 +8,6 @@ import re
 import sys
 from urllib.parse import quote
 import weekly_release_smoke as legacy
-
-
-def mac_ready(release, tag):
-    return (release.get('tag_name') == tag and release.get('draft') is False
-            and any(isinstance(a, dict) and a.get('state') == 'uploaded'
-                    and a.get('size', 0) > 0
-                    and re.search(r'macos.*\.(zip|dmg|pkg)$', a.get('name', ''), re.I)
-                    for a in release.get('assets', [])))
 
 
 def ready_target(api, item):
@@ -31,20 +23,19 @@ def ready_target(api, item):
 def select(api, pattern, targets, baseline):
     gate = legacy.Gate(api)
     legacy.validate_baseline(baseline, api.repo)
-    releases = {}
+    published_tags = set()
     for release in api.pages(f'{api.root}/releases'):
         if release.get('draft') is not False:
             continue
         tag = release.get('tag_name')
-        if tag in releases:
+        if tag in published_tags:
             raise legacy.GateError('Ambiguous release tag')
-        releases[tag] = release
+        published_tags.add(tag)
     matrix, _ = gate.select(pattern, targets, baseline=baseline)
     selected = []
     deferred = 0
     for item in matrix['include']:
-        release = releases.get(item['tag'], {})
-        if not mac_ready(release, item['tag']) or not ready_target(api, item):
+        if item['tag'] not in published_tags or not ready_target(api, item):
             deferred += 1
             print(f"Waiting for release prerequisites: {item['tag']} ({item['target']})", file=sys.stderr)
             continue

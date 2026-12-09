@@ -220,13 +220,14 @@ python3 -m unittest discover -s .github/scripts -p 'test_weekly_release_smoke.py
 Tests mock transport and cover pagination, annotated/nested tags, cycles and depth limits, malformed tags/SHA/refs, moved tags, shared commits, all ledger states, matrix overflow, immutable baseline schema/identity validation, snapshot nonmutation, new-target eligibility, partially failed claims, safe orphan-claim recovery, finalizer-to-next-schedule recovery, explicit unstarted versus ambiguous cancellations, active/attempted-job non-recovery, mixed terminal/incomplete outcomes, malformed provenance, run identity, exact attempt/job matching, inconclusive jobs, API errors, JSON transport, and output safety. Passing these tests does not claim the repository-specific Linux/Windows builds themselves have executed.
 
 
-## macOS-led delivery (2026-11-13)
+## Independent platform delivery
 
 The owner builds and tests macOS locally. The weekly native Windows/Linux
-workflow waits for the matching published GitHub Release with a nonempty
-macOS ZIP, DMG or PKG before claiming a tag/target. A bare tag, draft, or
-release without that Mac download remains deferred rather than consumed.
-The presence check is a handoff signal, not independent macOS validation.
+workflow requires a published GitHub Release for the exact tag. A bare tag
+or draft stays eligible for a future run once the release is published.
+Each target can start as soon as the release exists, including releases
+with no assets. FILLR Windows targets also require the packaging script
+at the tagged commit to support `-SmokeOnly`.
 
 Native runners build the exact tagged commit and publish each passing target
 to that same release. Final ledger success requires both successful native

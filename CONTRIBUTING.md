@@ -11,14 +11,15 @@ Run the checks relevant to your change. The baseline is `cargo test --workspace
 job stays visible and is tracked in the consolidated CI issue on `main`; it
 does not prevent unrelated commits or pushes.
 
+When the owner requests the full two-provider audit and a tagged release,
+follow the [FILLR release audit loop](docs/release-audit.md).
+
 Keep packages with failed builds, corrupt artifacts, or confirmed unusable
-behavior out of releases. Pushing a matching
-`vVERSION` tag publishes each independently verified unsigned package to a
-GitHub prerelease for manual download. Build jobs are read-only; dedicated
-publisher jobs alone can write release assets, and existing assets are never
-overwritten. Signing and notarization are optional for these downloads.
-The signed automatic-update workflow is a separate opt-in path; installed
-update signature verification remains mandatory.
+behavior out of releases. Publish verified direct downloads on the matching
+version tag. Standard macOS distributables require Developer ID signing, Apple
+Accepted notarization, stapling, and Gatekeeper verification. Weekly native
+delivery attaches verified Linux and unsigned Windows downloads to matching
+published releases. Authenticated updates use their established signed feed.
 
 Linux x64 and ARM64 AppImages publish independently once compilation,
 packaging, and artifact integrity pass. CI runs available automated tests and

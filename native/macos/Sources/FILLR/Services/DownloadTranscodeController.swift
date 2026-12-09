@@ -108,16 +108,19 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
         return (String(base), marked, prefix == "#chkpt_file#")
     }
 
-    private static func companionBase(_ name: String) -> String? {
+    fileprivate static func companionMatchKey(_ name: String) -> String {
+        name.folding(options: .caseInsensitive, locale: nil)
+    }
+
+    private static func companionKey(_ name: String) -> String? {
         let parsed = transferName(name)
-        return parsed.marked ? parsed.base : nil
+        return parsed.marked ? companionMatchKey(parsed.base) : nil
     }
 
     static func hasCompanion(_ source: URL) throws -> Bool {
-        let sourceName = source.lastPathComponent
+        let sourceKey = companionMatchKey(source.lastPathComponent)
         return try FileManager.default.contentsOfDirectory(atPath: source.deletingLastPathComponent().path).contains { name in
-            guard let base = companionBase(name) else { return false }
-            return sourceName.localizedCaseInsensitiveCompare(base) == .orderedSame
+            companionKey(name) == sourceKey
         }
     }
 
@@ -275,7 +278,7 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
         guard !cancellation.isCancelled else { return }
         try prepare()
         let entries = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-        let companionNames = entries.compactMap { Self.companionBase($0.lastPathComponent) }
+        let companionKeys = Set(entries.compactMap { Self.companionKey($0.lastPathComponent) })
         let candidates = entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).compactMap { source -> (URL, DownloadFingerprint)? in
             let name = source.lastPathComponent
             guard !name.hasPrefix("."), Self.extensions.contains(source.pathExtension.lowercased()),
@@ -319,7 +322,7 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
                 // New or changed downloads must settle regardless of companion files.
                 // Use the existing directory snapshot while settling. The
                 // readiness, publication and Trash checks still see live state.
-                if changed || companionNames.contains(where: { name.localizedCaseInsensitiveCompare($0) == .orderedSame }) {
+                if changed || companionKeys.contains(Self.companionMatchKey(name)) {
                     if changed {
                         failures.removeValue(forKey: name)
                         retryAfter.removeValue(forKey: name)
@@ -537,8 +540,10 @@ final class DownloadSpeedObserver: @unchecked Sendable {
     init(root: URL) { self.root = root }
 
     static func name(_ filename: String) -> (String, Bool)? {
-        guard !filename.hasPrefix(".") else { return nil }
-        let parsed = DownloadTranscodeWorker.transferName(filename)
+        name(DownloadTranscodeWorker.transferName(filename))
+    }
+
+    private static func name(_ parsed: (base: String, marked: Bool, checkpoint: Bool)) -> (String, Bool)? {
         guard !parsed.checkpoint, !parsed.base.hasPrefix("."), !parsed.base.hasPrefix("#"),
               DownloadTranscodeWorker.extensions.contains(URL(fileURLWithPath: parsed.base).pathExtension.lowercased()) else { return nil }
         return (parsed.base, parsed.marked)
@@ -550,23 +555,38 @@ final class DownloadSpeedObserver: @unchecked Sendable {
             throw DownloadTranscodeError.message("Cannot observe source download speeds.")
         }
         let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
-        var entries: [String: (URL, DownloadFingerprint, Bool)] = [:]
+        let matchKey = DownloadTranscodeWorker.companionMatchKey
+        var entries: [String: (fingerprint: DownloadFingerprint, temporary: Bool)] = [:]
         var companions = Set<String>()
+        var finalNames: [String] = []
         for file in files {
-            let raw = file.lastPathComponent
-            let parsed = DownloadTranscodeWorker.transferName(raw)
-            if parsed.marked { companions.insert(parsed.base) }
-            guard let (name, temporary) = Self.name(raw), let fingerprint = try? DownloadFingerprint.read(file) else { continue }
-            // When a final placeholder and Signiant work file coexist, report
-            // work-file growth rather than the placeholder's preallocation.
-            if entries[name] == nil || temporary { entries[name] = (file, fingerprint, temporary) }
+            let parsed = DownloadTranscodeWorker.transferName(file.lastPathComponent)
+            if parsed.marked { companions.insert(matchKey(parsed.base)) }
+            guard let (name, temporary) = Self.name(parsed), let fingerprint = try? DownloadFingerprint.read(file) else { continue }
+            if !temporary { finalNames.append(name) }
+            // Prefer work-file growth over changes to the final placeholder.
+            if entries[name] == nil || temporary { entries[name] = (fingerprint, temporary) }
         }
+
+        let workNamesByKey = Dictionary(grouping: entries.keys.filter { entries[$0]?.temporary == true }, by: matchKey)
+        if !workNamesByKey.isEmpty {
+            let placeholders = finalNames.filter { workNamesByKey[matchKey($0)] != nil }
+            let finalNamesByKey = Dictionary(grouping: placeholders, by: matchKey)
+            for (key, names) in finalNamesByKey {
+                // On case-sensitive volumes two final filenames can be distinct.
+                // Only combine case variants when each side has a single match.
+                guard names.count == 1, let final = names.first,
+                      let workNames = workNamesByKey[key], workNames.count == 1,
+                      let work = workNames.first, work != final,
+                      let entry = entries.removeValue(forKey: work) else { continue }
+                entries[final] = entry
+            }
+        }
+
         let samples = entries.keys.sorted().compactMap { name -> DownloadSpeedObservation? in
-            guard let (_, fingerprint, temporary) = entries[name] else { return nil }
-            return DownloadSpeedObservation(filename: name, fingerprint: fingerprint, temporary: temporary,
-                                            hasCompanion: companions.contains(name) || companions.contains {
-                                                name.localizedCaseInsensitiveCompare($0) == .orderedSame
-                                            })
+            guard let entry = entries[name] else { return nil }
+            return DownloadSpeedObservation(filename: name, fingerprint: entry.fingerprint, temporary: entry.temporary,
+                                            hasCompanion: companions.contains(matchKey(name)))
         }
         return tracker.sample(samples, now: now)
     }

@@ -1144,7 +1144,7 @@ fn validate_recovery(folder: &Path, staging: &Path, journal: &Journal) -> Result
         journal.folder_names.clone()
     };
     let unique: HashSet<_> = groups.iter().collect();
-    if !matches!(journal.version, 1 | 2 | 3)
+    if !matches!(journal.version, 1..=3)
         || groups.is_empty()
         || groups.len() > 100
         || unique.len() != groups.len()

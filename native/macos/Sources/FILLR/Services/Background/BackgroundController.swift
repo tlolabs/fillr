@@ -78,10 +78,12 @@ final class BackgroundController: ObservableObject {
         self.defaults = defaults
         self.workRoot = workRoot
         profiler = BackgroundProfiler(defaults: defaults, scanHardwareOnInit: false)
-        mediaRoot = defaults.string(forKey: "background.mediaRoot").map { URL(fileURLWithPath: $0) }
+        let savedRoot = defaults.string(forKey: "background.mediaRoot").map { URL(fileURLWithPath: $0) }
+        mediaRoot = savedRoot
         project = defaults.string(forKey: "background.project").map { URL(fileURLWithPath: $0) }
         intro = defaults.string(forKey: "background.intro").map { URL(fileURLWithPath: $0) }
         psd = defaults.string(forKey: "background.psd").map { URL(fileURLWithPath: $0) }
+            ?? savedRoot.flatMap(Self.legacyPSD)
         observation = Publishers.CombineLatest3($isRendering, $isPreparing, profiler.$isBusy)
             .map { $0 || $1 || $2 }
             .removeDuplicates()
@@ -109,6 +111,7 @@ final class BackgroundController: ObservableObject {
         if mediaRoot?.standardizedFileURL != url.standardizedFileURL { profiler.markWorkloadChanged() }
         mediaRoot = url
         defaults.set(url.path, forKey: "background.mediaRoot")
+        if defaults.string(forKey: "background.psd") == nil { psd = Self.legacyPSD(in: url) }
         let candidate = url.appendingPathComponent("Chabot News Backgrounds/CC 2027/Footage.prproj")
         if FileManager.default.fileExists(atPath: candidate.path) {
             project = candidate
@@ -160,9 +163,21 @@ final class BackgroundController: ObservableObject {
         panel.allowedContentTypes = [UTType(filenameExtension: "psd") ?? UTType(importedAs: "com.adobe.photoshop-image", conformingTo: .image)]
         panel.directoryURL = psd?.deletingLastPathComponent() ?? mediaRoot
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        usePSD(url)
+    }
+
+    func usePSD(_ url: URL) {
+        guard !isBusy else { return }
         if psd?.standardizedFileURL != url.standardizedFileURL { profiler.markWorkloadChanged() }
         psd = url
         defaults.set(url.path, forKey: "background.psd")
+    }
+
+    private static func legacyPSD(in root: URL) -> URL? {
+        let candidate = root.appendingPathComponent("Chabot News Backgrounds/Text Crawl.psd")
+        let source = candidate.resolvingSymlinksInPath()
+        guard (try? source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+        return candidate
     }
 
     func runBenchmark(_ mode: BackgroundBenchmarkMode) {

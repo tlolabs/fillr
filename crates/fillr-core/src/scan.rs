@@ -283,6 +283,9 @@ struct Cached {
     hash: Option<[u8; 32]>,
 }
 
+#[cfg(test)]
+type ProgressOpenCheck = fn(&Path) -> Result<FileOpenStatus, String>;
+
 #[derive(Default)]
 struct ScanContext {
     #[cfg(test)]
@@ -298,7 +301,7 @@ struct ScanContext {
     // This is independent of editable media policy and cannot be disabled by it.
     read_only: bool,
     #[cfg(test)]
-    progress_open_check: Option<fn(&Path) -> Result<FileOpenStatus, String>>,
+    progress_open_check: Option<ProgressOpenCheck>,
     // Direct scans and foreground build probes are uncancelled by default.
     stop: Option<Arc<AtomicBool>>,
 }
@@ -3371,7 +3374,7 @@ for input do :; done
             ..ScanContext::default()
         };
         mark_observed(&mut context, &path);
-        let checks: [fn(&Path) -> Result<FileOpenStatus, String>; 3] = [
+        let checks: [ProgressOpenCheck; 3] = [
             |_| Ok(FileOpenStatus::Open),
             |_| Ok(FileOpenStatus::Unknown),
             |_| Err("open-file inspection unavailable".into()),

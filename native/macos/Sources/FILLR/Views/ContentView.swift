@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var store: FillrStore
+    @Environment(\.locale) private var locale
     let layout: WindowLayout
 
     var body: some View {
@@ -81,9 +82,11 @@ struct ContentView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(clockText(store.footageProgress.remainingMS))
                     .font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .accessibilityLabel("Footage remaining, \(clockText(store.footageProgress.remainingMS))")
                 Text("Footage remaining").foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Footage remaining")
+            .accessibilityValue(remainingAccessibilityText)
             FootageProgressView(store: store)
             HStack {
                 Text("\(clockText(store.footageProgress.availableMS)) of \(clockText(store.sortSettings.total_ms))")
@@ -103,7 +106,13 @@ struct ContentView: View {
             Text("Footage remaining").foregroundStyle(.secondary)
         }
         .fixedSize()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Footage remaining")
+        .accessibilityValue(remainingAccessibilityText)
+    }
+
+    private var remainingAccessibilityText: String {
+        elapsedDurationAccessibilityText(store.footageProgress.remainingMS, locale: locale)
     }
 
     private func metric(_ title: String, value: String) -> some View {

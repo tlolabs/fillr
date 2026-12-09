@@ -11,7 +11,7 @@
 #include <QThread>
 
 UpdateService::UpdateService(QObject *parent) : QObject(parent), process_(new QProcess(this)) {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     automatic_ = false;
 #else
     QFile file(statePath());
@@ -70,7 +70,7 @@ UpdateService::UpdateService(QObject *parent) : QObject(parent), process_(new QP
 }
 
 bool UpdateService::supported() const {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     return false;
 #else
     return true;

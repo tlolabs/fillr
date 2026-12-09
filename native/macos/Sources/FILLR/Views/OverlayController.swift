@@ -27,6 +27,7 @@ final class OverlayController {
 
 private struct OverlayView: View {
     @ObservedObject var store: FillrStore
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -36,6 +37,7 @@ private struct OverlayView: View {
             Text(clockText(store.footageProgress.remainingMS))
                 .font(.system(size: 28, weight: .semibold, design: .rounded))
                 .monospacedDigit()
+                .accessibilityLabel(elapsedDurationAccessibilityText(store.footageProgress.remainingMS, locale: locale))
             let collected = store.footageProgress.availableMS
             IconProgressView(value: collected, total: store.sortSettings.total_ms, style: store.iconStyle)
         }

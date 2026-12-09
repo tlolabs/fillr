@@ -591,7 +591,6 @@ mod tests {
             folder_prefix: "Scene".into(),
             total_ms: 1_000,
             use_all_clips: false,
-            ..SortSettings::default()
         };
         let clips: Vec<_> = [334, 333, 333]
             .into_iter()

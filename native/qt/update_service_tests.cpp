@@ -5,6 +5,15 @@
 class UpdateServiceTests final : public QObject {
     Q_OBJECT
 private slots:
+    void updateSupportMatchesPlatform() {
+        UpdateService service;
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+        QVERIFY(!service.supported());
+        QVERIFY(!service.automatic());
+#else
+        QVERIFY(service.supported());
+#endif
+    }
     void installationRemainsBusyUntilCompletion() {
         UpdateService service;
         QSignalSpy failure(&service, &UpdateService::failed);

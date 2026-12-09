@@ -5,6 +5,35 @@ import Foundation
 import XCTest
 
 final class BackgroundControllerTests: XCTestCase {
+
+    @MainActor
+    func testExistingMediaRootFindsLegacyPSDAndKeepsExplicitOverride() throws {
+        let suite = "com.tlolabs.fillr.background-controller-psd.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fillr-controller-\(UUID().uuidString)")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let media = root.appendingPathComponent("media")
+        let legacy = media.appendingPathComponent("Chabot News Backgrounds/Text Crawl.psd")
+        try FileManager.default.createDirectory(at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: legacy)
+        defaults.set(media.path, forKey: "background.mediaRoot")
+        defaults.set(media.appendingPathComponent("Footage.prproj").path, forKey: "background.project")
+        defaults.set(media.appendingPathComponent("intro.mov").path, forKey: "background.intro")
+
+        let controller = BackgroundController(defaults: defaults)
+        XCTAssertEqual(controller.psd?.path, legacy.path)
+        XCTAssertTrue(controller.canBuild)
+        XCTAssertNil(defaults.string(forKey: "background.psd"))
+
+        let override = root.appendingPathComponent("External Crawl.psd")
+        try Data().write(to: override)
+        controller.usePSD(override)
+        XCTAssertEqual(controller.psd?.path, override.path)
+        XCTAssertEqual(BackgroundController(defaults: defaults).psd?.path, override.path)
+    }
     @MainActor
     func testFirstDirectBuildScansHardwareOnDemand() async throws {
         let suite = "com.tlolabs.fillr.background-controller-hardware.\(UUID().uuidString)"

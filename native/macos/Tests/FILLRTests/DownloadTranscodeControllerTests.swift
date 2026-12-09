@@ -122,6 +122,33 @@ final class DownloadTranscodeControllerTests: XCTestCase {
         XCTAssertEqual(try observer.sample(now: 33).first?.completed, true)
     }
 
+    func testSpeedObserverMatchesMixedCaseWorkToItsPlaceholderAndFinalRename() throws {
+        let root = try directory()
+        let work = root.appendingPathComponent("#work_file#CLIP.MPG")
+        let final = root.appendingPathComponent("clip.mpg")
+        try Data(repeating: 1, count: 100).write(to: work)
+        try Data(repeating: 2, count: 100).write(to: final)
+        let observer = DownloadSpeedObserver(root: root)
+        XCTAssertTrue(try observer.sample(now: 0).isEmpty)
+
+        let file = try FileHandle(forWritingTo: work)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data(repeating: 3, count: 400))
+        try file.close()
+        try Data(repeating: 4, count: 1_000).write(to: final)
+        let active = try observer.sample(now: 2)
+        XCTAssertEqual(active.map(\.filename), ["clip.mpg"])
+        XCTAssertEqual(active.map(\.observed_bytes), [400])
+
+        try FileManager.default.removeItem(at: final)
+        try FileManager.default.moveItem(at: work, to: final)
+        let renamed = try observer.sample(now: 3)
+        XCTAssertEqual(renamed.map(\.filename), ["clip.mpg"])
+        XCTAssertEqual(renamed.map(\.observed_bytes), [400])
+        XCTAssertEqual(renamed.map(\.completed), [false])
+        XCTAssertEqual(try observer.sample(now: 33).first?.completed, true)
+    }
+
     @MainActor
     func testIdleAndSettlingControllerScansNeverBecomeBusy() async throws {
         let root = try directory()
