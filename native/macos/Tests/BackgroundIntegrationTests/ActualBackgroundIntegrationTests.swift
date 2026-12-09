@@ -9,8 +9,9 @@ final class ActualBackgroundIntegrationTests: XCTestCase {
     func testActualBackgroundBenchmarkAndFullRenderWhenRequested() async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let mediaPath = environment["FILLR_BACKGROUND_TEST_MEDIA"],
-              let introPath = environment["FILLR_BACKGROUND_TEST_INTRO"] else {
-            throw XCTSkip("Actual Chabot media integration is opt-in through FILLR_BACKGROUND_TEST_MEDIA and FILLR_BACKGROUND_TEST_INTRO.")
+              let introPath = environment["FILLR_BACKGROUND_TEST_INTRO"],
+              let psdPath = environment["FILLR_BACKGROUND_TEST_PSD"] else {
+            throw XCTSkip("Actual Chabot media integration is opt-in through FILLR_BACKGROUND_TEST_MEDIA, FILLR_BACKGROUND_TEST_INTRO, and FILLR_BACKGROUND_TEST_PSD.")
         }
         let media = URL(fileURLWithPath: mediaPath)
         let parent = URL(fileURLWithPath: environment["FILLR_BACKGROUND_TEST_OUTPUT"] ?? NSTemporaryDirectory())
@@ -21,7 +22,7 @@ final class ActualBackgroundIntegrationTests: XCTestCase {
         let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 12)))
         let job = try BackgroundProjectPlanner.prepare(
             project: media.appendingPathComponent("Chabot News Backgrounds/CC 2027/Footage.prproj"),
-            mediaRoot: media, intro: URL(fileURLWithPath: introPath), showDate: date,
+            mediaRoot: media, intro: URL(fileURLWithPath: introPath), psd: URL(fileURLWithPath: psdPath), showDate: date,
             workDirectory: directory.appendingPathComponent("artwork"),
             probe: { try NativeBackgroundClient.probe($0) })
         let suite = "com.tlolabs.fillr.background-integration.\(UUID().uuidString)"

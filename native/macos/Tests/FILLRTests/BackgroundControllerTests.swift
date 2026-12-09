@@ -6,6 +6,37 @@ import XCTest
 
 final class BackgroundControllerTests: XCTestCase {
     @MainActor
+    func testFirstDirectBuildScansHardwareOnDemand() async throws {
+        let suite = "com.tlolabs.fillr.background-controller-hardware.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let work = FileManager.default.temporaryDirectory.appendingPathComponent("fillr-controller-\(UUID().uuidString)")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: work)
+        }
+        defaults.set(work.path, forKey: "background.mediaRoot")
+        defaults.set(work.appendingPathComponent("Footage.prproj").path, forKey: "background.project")
+        defaults.set(work.appendingPathComponent("intro.mov").path, forKey: "background.intro")
+        XCTAssertFalse(BackgroundController(defaults: defaults).canBuild, "Building requires a selected crawl PSD")
+        let psd = work.appendingPathComponent("Custom Text Crawl.psd")
+        defaults.set(psd.path, forKey: "background.psd")
+        let controller = BackgroundController(defaults: defaults, workRoot: work)
+        XCTAssertEqual(controller.psd?.path, psd.path)
+        XCTAssertTrue(controller.canBuild)
+        XCTAssertNil(controller.profiler.hardware)
+
+        let finished = expectation(description: "first build returns to idle")
+        let observation = controller.$isBusy.dropFirst().sink { busy in
+            if !busy { finished.fulfill() }
+        }
+        controller.build(to: work.appendingPathComponent("output.mp4"))
+        XCTAssertNotNil(controller.profiler.hardware)
+        controller.cancel()
+        await fulfillment(of: [finished], timeout: 10)
+        withExtendedLifetime(observation) {}
+    }
+
+    @MainActor
     func testBenchmarkBlocksQuitAndUpdatesSynchronouslyAndImmediateCancelIsSticky() async throws {
         let suite = "com.tlolabs.fillr.background-controller-cancel.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -53,7 +84,9 @@ final class BackgroundControllerTests: XCTestCase {
         defaults.set(missing.path, forKey: "background.mediaRoot")
         defaults.set(missing.appendingPathComponent("Footage.prproj").path, forKey: "background.project")
         defaults.set(missing.appendingPathComponent("intro.mov").path, forKey: "background.intro")
+        defaults.set(missing.appendingPathComponent("crawl.psd").path, forKey: "background.psd")
         let controller = BackgroundController(defaults: defaults, workRoot: work)
+        controller.profiler.refreshHardware()
         guard controller.profiler.hardware?.canRender == true else {
             throw XCTSkip("The native built-in benchmark requires an available Metal device; none is exposed by this runner")
         }

@@ -52,6 +52,7 @@ struct IconProgressPalette {
 }
 
 struct IconProgressView: View {
+    @Environment(\.locale) private var locale
     let value: UInt64
     let total: UInt64
     let style: DockIconStyle
@@ -59,6 +60,8 @@ struct IconProgressView: View {
     var body: some View {
         ProgressView(value: Double(min(value, total)), total: Double(max(total, 1)))
             .progressViewStyle(IconProgressStyle(iconStyle: style))
+            .accessibilityLabel("Footage collected")
+            .accessibilityValue("\(elapsedDurationAccessibilityText(value, locale: locale)) of \(elapsedDurationAccessibilityText(total, locale: locale))")
     }
 }
 

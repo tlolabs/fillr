@@ -12,6 +12,7 @@ struct BackgroundPreferencesView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         BackgroundPathRow(title: "Media folder", url: controller.mediaRoot,
                                           action: controller.chooseMediaRoot)
+                        BackgroundPathRow(title: "Text crawl PSD", url: controller.psd, action: controller.choosePSD)
                         Text("Benchmarks use your footage when available. Built-in test footage is used only when no footage is found.")
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

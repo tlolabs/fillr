@@ -85,27 +85,20 @@ float2 sourcePosition(float2 pixel, Panel panel) {
            panel.source.zw / panel.source.xy - 0.5f;
 }
 
-int copyOffset(int copy, bool big) {
-    if (big) return 7600 * copy;
-    if (copy == 0) return 0;
-    if (copy == 1) return 4220;
-    return 4248 * copy;
-}
-
-float bannerTexel(texture2d<float, access::read> tile, int2 point, bool big) {
+float bannerTexel(texture2d<float, access::read> tile, int2 point, bool big, int pitch) {
     int width = int(tile.get_width());
     int height = int(tile.get_height());
-    // The original banner is black outside its copies. Copies are opaque and
-    // applied in increasing order, including the small overlaps at their edges.
-    if (point.y < 0 || point.y >= height) return 0.0f;
-    for (int copy = big ? 6 : 11; copy >= 0; --copy) {
-        int x = point.x - copyOffset(copy, big);
-        if (x >= 0 && x < width) return tile.read(uint2(x, point.y)).r;
+    if (point.x < 0 || point.y < 0 || point.y >= height) return 0.0f;
+    int x = point.x % pitch;
+    // The upper crawl's second copy starts early. The newest opaque copy
+    // takes precedence at overlaps, and positions between copies stay black.
+    if (!big && point.x < 2 * pitch) {
+        x = point.x < 4220 ? point.x : point.x - 4220;
     }
-    return 0.0f;
+    return x < width ? tile.read(uint2(x, point.y)).r : 0.0f;
 }
 
-float bannerSample(texture2d<float, access::read> tile, float2 position, bool big, float scaleY) {
+float bannerSample(texture2d<float, access::read> tile, float2 position, bool big, int pitch, float scaleY) {
     int2 base = int2(floor(position));
     float2 fraction = position - float2(base);
     float value = 0.0f;
@@ -121,7 +114,7 @@ float bannerSample(texture2d<float, access::read> tile, float2 position, bool bi
         for (int x = -8; x <= 8; ++x) {
             float w = cubicWeight((float(x)-fraction.x)/4.0f) * wy;
             if (w == 0.0f) continue;
-            value += bannerTexel(tile, int2(base.x+x, py), big) * w;
+            value += bannerTexel(tile, int2(base.x+x, py), big, pitch) * w;
             weight += w;
         }
     }
@@ -144,9 +137,10 @@ kernel void renderLuma(
         float2 p = float2(b.geometry.w + (pixel.x - 10.0f + 0.5f)*4.0f - 0.5f,
                          (pixel.y - b.geometry.x + 0.5f)*b.geometry.z/b.geometry.y - 0.5f);
         bool big = b.tile.z > 0.5f;
+        int pitch = int(b.tile.x);
         float scaleY = b.geometry.z/b.geometry.y;
-        float intensity = big ? bannerSample(bigTile, p, true, scaleY) :
-                                bannerSample(smallTile, p, false, scaleY);
+        float intensity = big ? bannerSample(bigTile, p, true, pitch, scaleY) :
+                                bannerSample(smallTile, p, false, pitch, scaleY);
         value += (219.0f/255.0f) * intensity;
     } else {
         int index = panelAt(pixel, uniforms);
@@ -349,7 +343,7 @@ GPUCanvas::GPUCanvas(NSArray *panels, NSArray *bands) : impl(std::make_unique<Im
             impl->bandStart[i] = [band[@"start_x"] doubleValue];
             impl->bandSpeed[i] = [band[@"speed"] doubleValue];
             impl->uniforms.bands[i].geometry = (simd_float4){[band[@"y"] floatValue], height, sourceHeight, 0};
-            impl->uniforms.bands[i].tile = (simd_float4){float(tile.width), float(tile.height), float(i), 1};
+            impl->uniforms.bands[i].tile = (simd_float4){i == 0 ? 4248.0f : 7600.0f, 0, float(i), 1};
         }
     }
 }
@@ -372,8 +366,17 @@ CVPixelBufferRef GPUCanvas::render(const std::vector<CVPixelBufferRef>& frames, 
             inputY[i] = impl->map(frame, 0, false, keepAlive);
             inputUV[i] = impl->map(frame, 1, false, keepAlive);
         }
-        for (size_t i = 0; i < BandCount; ++i)
-            impl->uniforms.bands[i].geometry.w = float(std::round(impl->bandStart[i] + impl->bandSpeed[i] * double(frameIndex) * 1001.0 / 30000.0));
+        for (size_t i = 0; i < BandCount; ++i) {
+            BandUniform& band = impl->uniforms.bands[i];
+            if (band.tile.w == 0) continue;
+            double pitch = band.tile.x;
+            double crop = std::round(impl->bandStart[i] + impl->bandSpeed[i] * double(frameIndex) * 1001.0 / 30000.0);
+            // Wrap only where the whole filter footprint is in the repeating
+            // section. Keep the crop small before passing it to Metal as float.
+            double repeatStart = (i == 0 ? 2 * pitch : 0) + 8;
+            if (crop >= repeatStart) crop = repeatStart + std::fmod(crop - repeatStart, pitch);
+            band.geometry.w = float(crop);
+        }
         impl->uniforms.frame = (simd_uint4){uint32_t(frameIndex), 0, 0, 0};
 
         BufferRelease result{impl->allocateOutput()};

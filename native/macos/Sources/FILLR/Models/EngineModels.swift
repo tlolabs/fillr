@@ -69,8 +69,20 @@ struct BuildResponse: Decodable {
     let error: String?
 }
 
+private func roundedUpSeconds(_ milliseconds: UInt64) -> UInt64 {
+    milliseconds / 1000 + (milliseconds % 1000 == 0 ? 0 : 1)
+}
+
+func elapsedDurationAccessibilityText(_ milliseconds: UInt64, locale: Locale) -> String {
+    // Match the visual clock's upward rounding, but include speakable time units.
+    let seconds = Int64(roundedUpSeconds(milliseconds))
+    let style = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes, .seconds], width: .wide)
+        .locale(locale)
+    return Duration.seconds(seconds).formatted(style)
+}
+
 func clockText(_ milliseconds: UInt64) -> String {
-    let seconds = milliseconds / 1000 + (milliseconds % 1000 == 0 ? 0 : 1)
+    let seconds = roundedUpSeconds(milliseconds)
     let remainder = seconds % 60
     return "\(seconds / 60):\(remainder < 10 ? "0" : "")\(remainder)"
 }

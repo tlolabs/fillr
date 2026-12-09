@@ -67,7 +67,8 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
     // CNN downloads are MPEG files. Intro MOVs and existing project assets in
     // the selected folder must never enter the news-footage collection.
     static let extensions: Set<String> = ["mpg", "mpeg", "m2v"]
-    static let temporaryMarkers = ["#work_file#", "#chkpt_file#", ".crdownload", ".download", ".partial", ".part", ".tmp"]
+    private static let companionPrefixes = ["#work_file#", "#chkpt_file#"]
+    private static let companionSuffixes = [".crdownload", ".download", ".partial", ".part", ".tmp"]
     let root: URL
     let output: URL
     let cancellation = DownloadCancellation()
@@ -95,10 +96,28 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
         self.trash = trash
     }
 
+    static func transferName(_ filename: String) -> (base: String, marked: Bool, checkpoint: Bool) {
+        let lower = filename.lowercased()
+        let prefix = companionPrefixes.first(where: lower.hasPrefix)
+        var marked = prefix != nil
+        var base = filename.dropFirst(prefix?.count ?? 0)
+        while let suffix = companionSuffixes.first(where: base.lowercased().hasSuffix) {
+            base = base.dropLast(suffix.count)
+            marked = true
+        }
+        return (String(base), marked, prefix == "#chkpt_file#")
+    }
+
+    private static func companionBase(_ name: String) -> String? {
+        let parsed = transferName(name)
+        return parsed.marked ? parsed.base : nil
+    }
+
     static func hasCompanion(_ source: URL) throws -> Bool {
-        try FileManager.default.contentsOfDirectory(atPath: source.deletingLastPathComponent().path).contains { name in
-            name != source.lastPathComponent && name.localizedCaseInsensitiveContains(source.lastPathComponent)
-                && temporaryMarkers.contains(where: { name.lowercased().contains($0) })
+        let sourceName = source.lastPathComponent
+        return try FileManager.default.contentsOfDirectory(atPath: source.deletingLastPathComponent().path).contains { name in
+            guard let base = companionBase(name) else { return false }
+            return sourceName.localizedCaseInsensitiveCompare(base) == .orderedSame
         }
     }
 
@@ -256,10 +275,11 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
         guard !cancellation.isCancelled else { return }
         try prepare()
         let entries = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        let companionNames = entries.compactMap { Self.companionBase($0.lastPathComponent) }
         let candidates = entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).compactMap { source -> (URL, DownloadFingerprint)? in
             let name = source.lastPathComponent
             guard !name.hasPrefix("."), Self.extensions.contains(source.pathExtension.lowercased()),
-                  !Self.temporaryMarkers.contains(where: { name.lowercased().contains($0) }),
+                  !Self.transferName(name).marked,
                   let stamp = try? DownloadFingerprint.read(source), stamp.size > 0 else { return nil }
             return (source, stamp)
         }
@@ -297,7 +317,9 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
                 let time = now()
                 let changed = observed[name]?.fingerprint != stamp
                 // New or changed downloads must settle regardless of companion files.
-                if try changed || Self.hasCompanion(source) {
+                // Use the existing directory snapshot while settling. The
+                // readiness, publication and Trash checks still see live state.
+                if changed || companionNames.contains(where: { name.localizedCaseInsensitiveCompare($0) == .orderedSame }) {
                     if changed {
                         failures.removeValue(forKey: name)
                         retryAfter.removeValue(forKey: name)
@@ -308,7 +330,12 @@ final class DownloadTranscodeWorker: @unchecked Sendable {
                 }
                 guard let observation = observed[name], time - observation.since >= settleSeconds else { waiting += 1; continue }
                 guard time >= retryAfter[name, default: 0] else { waiting += 1; continue }
-                guard try sourceIsReady(source, expected: stamp) else { waiting += 1; continue }
+                guard try sourceIsReady(source, expected: stamp) else {
+                    // A live check can find an active transfer that the directory snapshot missed.
+                    observed.removeValue(forKey: name)
+                    waiting += 1
+                    continue
+                }
                 if let saved = savedReceipt, saved.source == stamp {
                     // Never use a receipt alone as permission to delete: the
                     // converted output must still match its verified identity.
@@ -510,21 +537,11 @@ final class DownloadSpeedObserver: @unchecked Sendable {
     init(root: URL) { self.root = root }
 
     static func name(_ filename: String) -> (String, Bool)? {
-        guard !filename.hasPrefix("."), !filename.lowercased().hasPrefix("#chkpt_file#") else { return nil }
-        var name = filename
-        var temporary = false
-        if name.lowercased().hasPrefix("#work_file#") {
-            name = String(name.dropFirst("#work_file#".count))
-            temporary = true
-        }
-        for suffix in [".crdownload", ".download", ".partial", ".part", ".tmp"] where name.lowercased().hasSuffix(suffix) {
-            name = String(name.dropLast(suffix.count))
-            temporary = true
-            break
-        }
-        guard !name.hasPrefix("."), !name.hasPrefix("#"),
-              DownloadTranscodeWorker.extensions.contains(URL(fileURLWithPath: name).pathExtension.lowercased()) else { return nil }
-        return (name, temporary)
+        guard !filename.hasPrefix(".") else { return nil }
+        let parsed = DownloadTranscodeWorker.transferName(filename)
+        guard !parsed.checkpoint, !parsed.base.hasPrefix("."), !parsed.base.hasPrefix("#"),
+              DownloadTranscodeWorker.extensions.contains(URL(fileURLWithPath: parsed.base).pathExtension.lowercased()) else { return nil }
+        return (parsed.base, parsed.marked)
     }
 
     func sample(now: TimeInterval) throws -> [DownloadInfo] {
@@ -537,12 +554,9 @@ final class DownloadSpeedObserver: @unchecked Sendable {
         var companions = Set<String>()
         for file in files {
             let raw = file.lastPathComponent
-            if raw.lowercased().hasPrefix("#chkpt_file#") {
-                let base = String(raw.dropFirst("#chkpt_file#".count))
-                companions.insert(base)
-            }
+            let parsed = DownloadTranscodeWorker.transferName(raw)
+            if parsed.marked { companions.insert(parsed.base) }
             guard let (name, temporary) = Self.name(raw), let fingerprint = try? DownloadFingerprint.read(file) else { continue }
-            if temporary { companions.insert(name) }
             // When a final placeholder and Signiant work file coexist, report
             // work-file growth rather than the placeholder's preallocation.
             if entries[name] == nil || temporary { entries[name] = (file, fingerprint, temporary) }
@@ -550,7 +564,9 @@ final class DownloadSpeedObserver: @unchecked Sendable {
         let samples = entries.keys.sorted().compactMap { name -> DownloadSpeedObservation? in
             guard let (_, fingerprint, temporary) = entries[name] else { return nil }
             return DownloadSpeedObservation(filename: name, fingerprint: fingerprint, temporary: temporary,
-                                            hasCompanion: companions.contains(name))
+                                            hasCompanion: companions.contains(name) || companions.contains {
+                                                name.localizedCaseInsensitiveCompare($0) == .orderedSame
+                                            })
         }
         return tracker.sample(samples, now: now)
     }

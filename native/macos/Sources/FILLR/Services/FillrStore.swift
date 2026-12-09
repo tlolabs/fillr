@@ -103,8 +103,13 @@ final class FillrStore: ObservableObject {
     private var wasReady = false
     private let overlay = OverlayController()
     private let dockIcon: DockIconController
+    private let iconResourceURL: URL?
     @Published private(set) var iconStyle: DockIconStyle
-    let iconThumbnails: [DockIconStyle: NSImage]
+    private(set) lazy var iconThumbnails: [DockIconStyle: NSImage] = Dictionary(
+        uniqueKeysWithValues: DockIconStyle.allCases.compactMap { style in
+            style.thumbnail(resourceURL: iconResourceURL).map { (style, $0) }
+        }
+    )
     @Published private(set) var iconPreviewRunning = false
     private let engineQueue = DispatchQueue(label: "org.tlo.fillr.engine", qos: .userInitiated)
     private var engineEpoch: UInt64 = 0
@@ -121,6 +126,7 @@ final class FillrStore: ObservableObject {
              try EngineBridge(folder: $0, policy: $1, settings: $2)
          }) {
         self.defaults = defaults
+        self.iconResourceURL = iconResourceURL
         servicesStarted = startServices
         self.makeBridge = makeBridge
         if let makeProgressBridge {
@@ -134,9 +140,6 @@ final class FillrStore: ObservableObject {
         downloads = DownloadTranscodeController(defaults: defaults)
         let initialIcon = DockIconStyle(savedValue: defaults.string(forKey: DockIconStyle.preferenceKey))
         iconStyle = initialIcon
-        iconThumbnails = Dictionary(uniqueKeysWithValues: DockIconStyle.allCases.compactMap { style in
-            style.thumbnail(resourceURL: iconResourceURL).map { (style, $0) }
-        })
         dockIcon = DockIconController(resourceURL: iconResourceURL, style: initialIcon)
         if startServices { PreferencesMigration.migrate(defaults: defaults) }
         let initialPolicy: MediaPolicy

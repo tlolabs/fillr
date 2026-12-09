@@ -54,6 +54,7 @@ struct BackgroundBuildView: View {
                             .font(.caption)
                     }
                     BackgroundPathRow(title: "Comp 1 intro video", url: controller.intro, action: controller.chooseIntro)
+                    BackgroundPathRow(title: "Text crawl PSD", url: controller.psd, action: controller.choosePSD)
                     DatePicker("Show date", selection: $controller.showDate, displayedComponents: .date)
                 }.padding(10).disabled(controller.isBusy)
             }

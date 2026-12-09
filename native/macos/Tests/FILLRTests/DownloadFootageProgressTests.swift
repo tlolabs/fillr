@@ -63,11 +63,27 @@ final class DownloadFootageProgressTests: XCTestCase {
 
     func testOnlyMPEGSourcesContributeEvenWithUnrestrictedPolicy() {
         let sources = snapshot([clip("intro.mov", 500_000), clip("other.mp4", 500_000),
-                                clip("one.MPG", 10_000), clip("two.MPEG", 20_000),
-                                clip("three.M2V", 30_000), clip("empty.mpg", 0)])
+                                clip("one.MPG", 10_000), clip("two. archive #1.MPEG", 20_000),
+                                clip("three%20.M2V", 30_000), clip("empty.mpg", 0),
+                                clip("queued.mpg.part", 500_000)])
         let value = progress(collection: snapshot([]), sources: sources)
         XCTAssertEqual(value.availableMS, 60_000)
         XCTAssertEqual(value.pendingConversionCount, 3)
+    }
+
+    func testSettledOrIneligibleSourcesDoNotChangeCollectionTotals() {
+        let collection = snapshot((0..<256).map { clip("accepted-\($0).mov", 300) })
+        let retired = clip("retired.mpg", 90_000)
+        let cases: [EngineSnapshot?] = [
+            nil, snapshot([]), snapshot([clip("other.mov", 50_000), clip("zero.mpeg", 0), retired])
+        ]
+        for sources in cases {
+            let value = DownloadFootageProgress(collection: collection, sources: sources,
+                conversionEnabled: true, targetMS: 120_000, retiredSources: [retired.filename])
+            XCTAssertEqual(value.availableMS, 76_800)
+            XCTAssertEqual(value.remainingMS, 43_200)
+            XCTAssertEqual(value.pendingConversionCount, 0)
+        }
     }
 
     func testDisabledConversionUsesOnlyCollection() {

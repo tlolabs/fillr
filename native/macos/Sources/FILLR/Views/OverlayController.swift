@@ -38,8 +38,6 @@ private struct OverlayView: View {
                 .monospacedDigit()
             let collected = store.footageProgress.availableMS
             IconProgressView(value: collected, total: store.sortSettings.total_ms, style: store.iconStyle)
-                .accessibilityLabel("Footage collected")
-                .accessibilityValue("\(clockText(collected)) of \(clockText(store.sortSettings.total_ms))")
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -424,18 +424,30 @@ final class DownloadTranscodeControllerTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("ProRes LT/clip.mpg.ProResLT.mov").path))
     }
 
-    func testCompanionAppearingDuringClosedFileCheckPreventsEncoding() throws {
+    func testCompanionAppearingDuringClosedFileCheckRestartsSettling() throws {
         let root = try directory()
         let source = root.appendingPathComponent("clip.mpg")
+        let companion = root.appendingPathComponent("#chkpt_file#clip.mpg")
         try Data("original".utf8).write(to: source)
         let state = DownloadTestState()
         let worker = DownloadTranscodeWorker(root: root, now: { state.time }, closed: { _ in
-            try Data("active checkpoint".utf8).write(to: root.appendingPathComponent("#chkpt_file#clip.mpg"))
+            state.checks += 1
+            if state.checks == 1 { try Data("active checkpoint".utf8).write(to: companion) }
             return true
-        }, transcode: { _, _, _ in state.calls += 1; return "mpeg2video" })
+        }, transcode: { _, output, _ in
+            state.calls += 1
+            try Data("verified".utf8).write(to: output)
+            return "mpeg1video"
+        })
         try scanTwice(worker, state: state)
         XCTAssertEqual(state.calls, 0)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        try FileManager.default.removeItem(at: companion)
+        state.time = 32
+        try worker.scan { _, _ in }
+        XCTAssertEqual(state.calls, 0)
+        state.time = 62
+        try worker.scan { _, _ in }
+        XCTAssertEqual(state.calls, 1)
     }
 
     func testCompanionRestartsSettlingForAnUnchangedDownload() throws {

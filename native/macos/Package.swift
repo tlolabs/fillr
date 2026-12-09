@@ -20,7 +20,7 @@ let package = Package(
     name: "FILLR",
     platforms: [.macOS(.v13)],
     products: [.executable(name: "FILLR", targets: ["FILLR"])],
-    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0")],
+    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1")],
     targets: [
         .target(name: "AppPreferences"),
         .testTarget(name: "AppPreferencesTests", dependencies: ["AppPreferences"]),

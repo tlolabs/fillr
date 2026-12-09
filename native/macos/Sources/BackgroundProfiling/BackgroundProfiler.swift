@@ -30,7 +30,7 @@ public final class BackgroundProfiler: ObservableObject {
         let workloadChanged: Bool?
     }
 
-    public init(defaults: UserDefaults = .standard,
+    public init(defaults: UserDefaults = .standard, scanHardwareOnInit: Bool = true,
                 hardwareProvider: @escaping () -> BackgroundHardwareScan = { BackgroundHardwareScanner.scan() }) {
         self.defaults = defaults; self.hardwareProvider = hardwareProvider
         if let data = defaults.data(forKey: Self.preferenceKey),
@@ -39,7 +39,7 @@ public final class BackgroundProfiler: ObservableObject {
             selectedProfile = state.selectedProfile; overrides = state.overrides; benchmark = state.benchmark
             workloadChanged = state.workloadChanged ?? false
         }
-        refreshHardware()
+        if scanHardwareOnInit { refreshHardware() }
     }
 
     public var benchmarkIsStale: Bool {
@@ -47,8 +47,9 @@ public final class BackgroundProfiler: ObservableObject {
         return workloadChanged || benchmark.isStale(for: hardware)
     }
     private var baseSettings: BackgroundAccelerationSettings {
+        guard let hardware else { return BackgroundAccelerationSettings() }
         if !benchmarkIsStale, let measured = benchmark?.recommendation(for: selectedProfile) { return measured.settings }
-        return hardware?.proposedSettings(for: selectedProfile) ?? BackgroundAccelerationSettings()
+        return hardware.proposedSettings(for: selectedProfile)
     }
     public var effectiveSettings: BackgroundAccelerationSettings {
         (try? overrides.applying(to: baseSettings)) ?? baseSettings
@@ -61,7 +62,9 @@ public final class BackgroundProfiler: ObservableObject {
     }
     public var recommendationSummary: String {
         let source: String
-        if benchmarkIsStale {
+        if hardware == nil {
+            source = "Hardware scan pending."
+        } else if benchmarkIsStale {
             source = "Previous measurements are stale after a hardware, app, OS, or footage change. Using hardware scan defaults until you benchmark again."
         } else if let measured = benchmark?.recommendation(for: selectedProfile) {
             source = "Measured \(String(format: "%.1f", measured.medianFramesPerSecond)) frames/sec in \(measured.samples) sample\(measured.samples == 1 ? "" : "s")."

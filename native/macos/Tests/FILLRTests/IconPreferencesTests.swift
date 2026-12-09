@@ -51,10 +51,26 @@ final class IconPreferencesTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testThumbnailsLoadOnFirstAccessAndStayCached() throws {
+        let suite = "com.tlolabs.fillr.icon-tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let resources = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = FillrStore(defaults: defaults, startServices: false, iconResourceURL: resources)
+        _ = try makeArtwork(root: resources)
+        defer { try? FileManager.default.removeItem(at: resources) }
+        let first = store.iconThumbnails
+        XCTAssertEqual(first.count, DockIconStyle.allCases.count)
+        for style in DockIconStyle.allCases {
+            XCTAssertTrue(first[style] === store.iconThumbnails[style])
+        }
+    }
+
     // A tiny valid resource bundle exercises selection and persistence without
     // depending on an installed app or changing the user's real preferences.
-    private func makeArtwork() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private func makeArtwork(root: URL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)) throws -> URL {
         let pixel = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1,
                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                      isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 4, bitsPerPixel: 32)!

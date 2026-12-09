@@ -53,7 +53,7 @@ jobs:
       PACKAGE_TARGET: ${{ matrix.target }}
       PACKAGE_TAG: ${{ matrix.tag }}
       PACKAGE_SHA: ${{ matrix.sha }}
-      RUSTUP_TOOLCHAIN: 1.99.1
+      RUSTUP_TOOLCHAIN: 1.100.0
       ARCH: ${{ endsWith(matrix.target, 'arm64') && 'arm64' || 'x64' }}
       RUST_TARGET: ${{ endsWith(matrix.target, 'arm64') && 'aarch64-pc-windows-msvc' || 'x86_64-pc-windows-msvc' }}
     steps:
@@ -69,7 +69,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: '1.99.1'
+          toolchain: '1.100.0'
           targets: ${{ runner.os == 'Windows' && env.RUST_TARGET || '' }}
       - uses: actions/setup-python@v7
         with:

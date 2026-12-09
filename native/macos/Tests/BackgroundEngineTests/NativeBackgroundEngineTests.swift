@@ -1,6 +1,10 @@
+import AVFoundation
 import CBackgroundEngine
+import CoreGraphics
 import Foundation
+import ImageIO
 import Metal
+import UniformTypeIdentifiers
 import XCTest
 
 final class NativeBackgroundEngineTests: XCTestCase {
@@ -167,6 +171,53 @@ final class NativeBackgroundEngineTests: XCTestCase {
         let repeated = try render(job: encoded(job), output: output, settings: ["benchmark": true])
         XCTAssertEqual(repeated["status"] as? String, "failed")
         XCTAssertEqual(try Data(contentsOf: output), bytes)
+    }
+
+    func testCrawlsStillRenderBeyondOriginalCopies() async throws {
+        guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("Metal device is unavailable in this test environment") }
+        let directory = try temporaryDirectory()
+        var job = try fixture(in: directory)
+        var bands = try XCTUnwrap(job["bands"] as? [[String: Any]])
+        for (index, width, height) in [(0, 4229, 57), (1, 7603, 102)] {
+            // Start past both original banners without encoding a lengthy video.
+            bands[index]["start_x"] = 60_000
+            let path = try XCTUnwrap(bands[index]["tile_path"] as? String)
+            let white = Data(repeating: 255, count: width * height)
+            let provider = try XCTUnwrap(CGDataProvider(data: white as CFData))
+            let image = try XCTUnwrap(CGImage(width: width, height: height,
+                bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(
+                URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, image, nil)
+            XCTAssertTrue(CGImageDestinationFinalize(destination))
+        }
+        job["bands"] = bands
+        let output = directory.appendingPathComponent("late-crawls.mp4")
+        let result = try render(job: encoded(job), output: output, settings: ["benchmark": true, "hardware_encode": true])
+        try skipUnavailableEncoder(result)
+        XCTAssertEqual(result["status"] as? String, "complete", "\(result["error"] ?? result)")
+
+        let asset = AVURLAsset(url: output)
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        let reader = try AVAssetReader(asset: asset)
+        let frames = AVAssetReaderTrackOutput(track: try XCTUnwrap(tracks.first), outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        ])
+        reader.add(frames)
+        guard reader.startReading() else { return XCTFail("Cannot read rendered video: \(String(describing: reader.error))") }
+        let sample = try XCTUnwrap(frames.copyNextSampleBuffer())
+        let buffer = try XCTUnwrap(CMSampleBufferGetImageBuffer(sample))
+        guard CVPixelBufferGetWidthOfPlane(buffer, 0) > 100, CVPixelBufferGetHeightOfPlane(buffer, 0) > 928,
+              CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else {
+            return XCTFail("Rendered frame has no readable luma at the crawl positions")
+        }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let luma = try XCTUnwrap(CVPixelBufferGetBaseAddressOfPlane(buffer, 0)).assumingMemoryBound(to: UInt8.self)
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        XCTAssertGreaterThan(luma[744 * stride + 100], 128, "Upper crawl should still show its tile")
+        XCTAssertGreaterThan(luma[928 * stride + 100], 128, "Lower crawl should still show its tile")
     }
 
     func testMPEG2TrimDecodesHeaderAndExactPresentationOrderPreroll() throws {

@@ -85,7 +85,5 @@ struct FootageProgressView: View {
         IconProgressView(value: store.footageProgress.availableMS,
                          total: store.sortSettings.total_ms, style: store.iconStyle)
             .help("Includes completed MPEG downloads and ProRes LT copies; each source and converted copy count once. Final creation waits for converted footage.")
-            .accessibilityLabel("Footage collected")
-            .accessibilityValue("\(clockText(store.footageProgress.availableMS)) of \(clockText(store.sortSettings.total_ms))")
     }
 }

@@ -188,7 +188,8 @@ def render_direct(panels, bands, frames, dest, encoder, ffmpeg, commands,
                    "-n", "-filter_complex_threads", str(compositor_threads)]
         for panel, reader in zip(panels, read_fds):
             geometry = panel["geometry"]
-            command += ["-thread_queue_size", "2", "-threads", "1", "-f", "rawvideo",
+            # FFmpeg bounds its input queues and reserves -thread_queue_size for output.
+            command += ["-threads", "1", "-f", "rawvideo",
                         "-pixel_format", "yuv444p", "-video_size",
                         f"{geometry['width']}x{geometry['height']}", "-framerate", RATE,
                         "-probesize", "32", "-analyzeduration", "0", "-color_range", "tv",

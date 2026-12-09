@@ -6,6 +6,7 @@ import CZlib
 final class BackgroundPlanningTests: XCTestCase {
     private var temporary: URL!
     private var media: URL!
+    private var crawlPSD: URL { temporary.appendingPathComponent("Custom Text Crawl.psd") }
 
     override func setUpWithError() throws {
         temporary = FileManager.default.temporaryDirectory.appendingPathComponent("fillr-planning-\(UUID().uuidString)")
@@ -93,6 +94,22 @@ final class BackgroundPlanningTests: XCTestCase {
         XCTAssertThrowsError(try PremiereProject.load(project: project, mediaRoot: media))
     }
 
+    func testIntroProbeNumericFallbacksSurviveUnavailablePlaceholders() throws {
+        let input: [String: Any] = [
+            "streams": [[
+                "codec_type": "video", "frame_count": "N/A", "nb_frames": "30",
+                "duration_seconds": "N/A", "duration": "2.002",
+                "avg_frame_rate": "30000/1001"
+            ]],
+            "format": ["duration": "3.003"]
+        ]
+        XCTAssertEqual(try BackgroundProjectPlanner.completeIntroFrames(input), 30)
+        XCTAssertEqual(try BackgroundProjectPlanner.completeIntroFrames([
+            "streams": [["codec_type": "video", "duration": "N/A", "avg_frame_rate": "30000/1001"]],
+            "format": ["duration": "1.001"]
+        ]), 30)
+    }
+
     func testGeometryAndIntroFrameValidation() throws {
         XCTAssertEqual(BackgroundProjectPlanner.layout.count, 15)
         XCTAssertNil(BackgroundProjectPlanner.layout[6])
@@ -136,9 +153,7 @@ final class BackgroundPlanningTests: XCTestCase {
     }
 
     func testCompletePlannerLoopsIntroAndPreservesAllPanels() throws {
-        let template = media.appendingPathComponent("Chabot News Backgrounds")
-        try FileManager.default.createDirectory(at: template, withIntermediateDirectories: true)
-        try psdFixture().write(to: template.appendingPathComponent("Text Crawl.psd"))
+        try psdFixture().write(to: crawlPSD)
         let one = fixture()
         let body = one.replacingOccurrences(of: "<PremiereData>", with: "").replacingOccurrences(of: "</PremiereData>", with: "")
         // Objects are unique by comp; stored media names stay canonical.
@@ -153,7 +168,7 @@ final class BackgroundPlanningTests: XCTestCase {
         }.joined()
         let project = try writeProject("<PremiereData>\(all)</PremiereData>")
         let work = temporary.appendingPathComponent("job")
-        let data = try BackgroundProjectPlanner.prepare(project: project, mediaRoot: media, intro: media.appendingPathComponent("intro.mov"),
+        let data = try BackgroundProjectPlanner.prepare(project: project, mediaRoot: media, intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD,
                                                         showDate: date("2026-11-13"), workDirectory: work, frames: 4,
                                                         probe: { _ in ["frame_count": 3, "frame_rate": "30000/1001"] })
         let job = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -161,8 +176,9 @@ final class BackgroundPlanningTests: XCTestCase {
         XCTAssertEqual(panels.count, 15)
         XCTAssertEqual((panels[0]["segments"] as? [[String: Any]])?.compactMap { $0["frames"] as? Int }, [3, 1])
         XCTAssertEqual(job["frame_rate"] as? String, "30000/1001")
+        XCTAssertEqual(job["psd_template"] as? String, crawlPSD.resolvingSymlinksInPath().path)
         XCTAssertEqual(try Data(contentsOf: work.appendingPathComponent("job.json")), data)
-        XCTAssertThrowsError(try BackgroundProjectPlanner.prepare(project: project, mediaRoot: media, intro: media.appendingPathComponent("intro.mov"),
+        XCTAssertThrowsError(try BackgroundProjectPlanner.prepare(project: project, mediaRoot: media, intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD,
                                                                   showDate: date("2026-11-13"), workDirectory: work, frames: 4,
                                                                   probe: { _ in ["frame_count": 3] }))
     }
@@ -172,7 +188,7 @@ final class BackgroundPlanningTests: XCTestCase {
         let originals = try Dictionary(uniqueKeysWithValues: plan.assignments.flatMap(\.sources).map { ($0, try Data(contentsOf: $0)) })
         let work = temporary.appendingPathComponent("long-ready-job")
         let data = try BackgroundProjectPlanner.prepare(project: nil, mediaRoot: media,
-            intro: media.appendingPathComponent("intro.mov"), showDate: date("2026-11-13"), workDirectory: work,
+            intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD, showDate: date("2026-11-13"), workDirectory: work,
             useAllFootage: true, footagePlan: plan,
             probe: { source in ["frame_count": source.lastPathComponent == "intro.mov" ? 777 : counts[source]!, "frame_rate": "30000/1001"] })
         let job = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -208,7 +224,7 @@ final class BackgroundPlanningTests: XCTestCase {
     func testReadyCollectionKeepsRequestedLegacyDurationWhenUseAllIsOff() throws {
         let (plan, counts) = try footageFixture()
         let data = try BackgroundProjectPlanner.prepare(project: nil, mediaRoot: media,
-            intro: media.appendingPathComponent("intro.mov"), showDate: date("2026-11-13"),
+            intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD, showDate: date("2026-11-13"),
             workDirectory: temporary.appendingPathComponent("legacy-ready-job"), frames: 17_982,
             useAllFootage: false, footagePlan: plan,
             probe: { source in ["frame_count": source.lastPathComponent == "intro.mov" ? 777 : counts[source]!, "frame_rate": "30000/1001"] })
@@ -237,7 +253,7 @@ final class BackgroundPlanningTests: XCTestCase {
         for (invalid, label) in cases {
             let work = temporary.appendingPathComponent(label)
             XCTAssertThrowsError(try BackgroundProjectPlanner.prepare(project: nil, mediaRoot: media,
-                intro: media.appendingPathComponent("intro.mov"), showDate: date("2026-11-13"), workDirectory: work,
+                intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD, showDate: date("2026-11-13"), workDirectory: work,
                 useAllFootage: true, footagePlan: invalid,
                 probe: { source in ["frame_count": counts[source] ?? 777, "frame_rate": "30000/1001"] }))
             XCTAssertFalse(FileManager.default.fileExists(atPath: work.path))
@@ -245,7 +261,7 @@ final class BackgroundPlanningTests: XCTestCase {
         for rate in ["25/1", "0/0", "unknown"] {
             let work = temporary.appendingPathComponent("bad-rate-\(UUID().uuidString)")
             XCTAssertThrowsError(try BackgroundProjectPlanner.prepare(project: nil, mediaRoot: media,
-                intro: media.appendingPathComponent("intro.mov"), showDate: date("2026-11-13"), workDirectory: work,
+                intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD, showDate: date("2026-11-13"), workDirectory: work,
                 useAllFootage: true, footagePlan: plan,
                 probe: { source in ["frame_count": counts[source] ?? 777, "frame_rate": rate] }))
             XCTAssertFalse(FileManager.default.fileExists(atPath: work.path))
@@ -257,14 +273,14 @@ final class BackgroundPlanningTests: XCTestCase {
         let changed = plan.assignments[0].sources[0]
         let work = temporary.appendingPathComponent("changed-ready-job")
         XCTAssertThrowsError(try BackgroundProjectPlanner.prepare(project: nil, mediaRoot: media,
-            intro: media.appendingPathComponent("intro.mov"), showDate: date("2026-11-13"), workDirectory: work,
+            intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD, showDate: date("2026-11-13"), workDirectory: work,
             useAllFootage: true, footagePlan: plan, probe: { source in
                 if source == changed { try Data("changed bytes".utf8).write(to: source) }
                 return ["frame_count": counts[source] ?? 777, "frame_rate": "30000/1001"]
             }))
         XCTAssertFalse(FileManager.default.fileExists(atPath: work.path))
         XCTAssertThrowsError(try BackgroundProjectPlanner.prepare(project: nil, mediaRoot: media,
-            intro: media.appendingPathComponent("intro.mov"), showDate: date("2026-11-13"),
+            intro: media.appendingPathComponent("intro.mov"), psd: crawlPSD, showDate: date("2026-11-13"),
             workDirectory: temporary.appendingPathComponent("too-long-ready-job"), useAllFootage: true, footagePlan: plan,
             probe: { _ in ["frame_count": BackgroundProjectPlanner.maximumFrames + 1, "frame_rate": "30000/1001"] }))
     }
@@ -328,9 +344,7 @@ final class BackgroundPlanningTests: XCTestCase {
     }
 
     private func footageFixture() throws -> (BackgroundFootagePlan, [URL: Int]) {
-        let template = media.appendingPathComponent("Chabot News Backgrounds")
-        try FileManager.default.createDirectory(at: template, withIntermediateDirectories: true)
-        try psdFixture().write(to: template.appendingPathComponent("Text Crawl.psd"))
+        try psdFixture().write(to: crawlPSD)
         let converted = media.appendingPathComponent("ProRes LT")
         try FileManager.default.createDirectory(at: converted, withIntermediateDirectories: true)
         var counts: [URL: Int] = [:]

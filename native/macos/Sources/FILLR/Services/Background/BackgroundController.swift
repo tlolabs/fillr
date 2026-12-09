@@ -12,11 +12,12 @@ final class BackgroundController: ObservableObject {
     @Published private(set) var mediaRoot: URL?
     @Published private(set) var project: URL?
     @Published private(set) var intro: URL?
+    @Published private(set) var psd: URL?
     @Published var showDate = Date()
     @Published private(set) var isRendering = false
     @Published private(set) var isPreparing = false
     @Published private(set) var progress = 0.0
-    @Published private(set) var status = "Choose the Chabot media folder and intro video."
+    @Published private(set) var status = "Choose the Chabot media folder, intro video, and text crawl PSD."
     @Published private(set) var lastOutput: URL?
     @Published private(set) var lastBenchmarkDirectory: URL?
     @Published var presentsBuilder = false
@@ -39,7 +40,7 @@ final class BackgroundController: ObservableObject {
     private var lastResolvedCollectionPlan: BackgroundFootagePlan?
 
     var canBuild: Bool {
-        mediaRoot != nil && intro != nil && !isBusy
+        mediaRoot != nil && intro != nil && psd != nil && !isBusy
             && (footagePlan != nil || (!collectionSelected && project != nil))
     }
 
@@ -76,10 +77,11 @@ final class BackgroundController: ObservableObject {
     init(defaults: UserDefaults = .standard, workRoot: URL? = nil) {
         self.defaults = defaults
         self.workRoot = workRoot
-        profiler = BackgroundProfiler(defaults: defaults)
+        profiler = BackgroundProfiler(defaults: defaults, scanHardwareOnInit: false)
         mediaRoot = defaults.string(forKey: "background.mediaRoot").map { URL(fileURLWithPath: $0) }
         project = defaults.string(forKey: "background.project").map { URL(fileURLWithPath: $0) }
         intro = defaults.string(forKey: "background.intro").map { URL(fileURLWithPath: $0) }
+        psd = defaults.string(forKey: "background.psd").map { URL(fileURLWithPath: $0) }
         observation = Publishers.CombineLatest3($isRendering, $isPreparing, profiler.$isBusy)
             .map { $0 || $1 || $2 }
             .removeDuplicates()
@@ -151,6 +153,18 @@ final class BackgroundController: ObservableObject {
         defaults.set(url.path, forKey: "background.intro")
     }
 
+    func choosePSD() {
+        guard !isBusy else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Choose the text crawl PSD"
+        panel.allowedContentTypes = [UTType(filenameExtension: "psd") ?? UTType(importedAs: "com.adobe.photoshop-image", conformingTo: .image)]
+        panel.directoryURL = psd?.deletingLastPathComponent() ?? mediaRoot
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        if psd?.standardizedFileURL != url.standardizedFileURL { profiler.markWorkloadChanged() }
+        psd = url
+        defaults.set(url.path, forKey: "background.psd")
+    }
+
     func runBenchmark(_ mode: BackgroundBenchmarkMode) {
         guard !isBusy else { return }
         isPreparing = true
@@ -165,7 +179,7 @@ final class BackgroundController: ObservableObject {
                 guard !token.isCancelled else { throw CancellationError() }
                 let directory = try Self.makeWorkDirectory(category: "Benchmarks", root: workRoot)
                 var job: Data?
-                if let inputs, [inputs.mediaRoot, inputs.intro].allSatisfy({
+                if let inputs, [inputs.mediaRoot, inputs.intro, inputs.psd].allSatisfy({
                     FileManager.default.fileExists(atPath: $0.path)
                 }), inputs.footagePlan != nil || inputs.project.map({ FileManager.default.fileExists(atPath: $0.path) }) == true {
                     let task = Task.detached(priority: .userInitiated) {
@@ -205,6 +219,7 @@ final class BackgroundController: ObservableObject {
 
     func build(to output: URL) {
         guard canBuild, let inputs = captureInputs() else { return }
+        if profiler.hardware == nil { profiler.refreshHardware() }
         isRendering = true
         progress = 0
         error = nil
@@ -272,22 +287,23 @@ final class BackgroundController: ObservableObject {
         let project: URL?
         let mediaRoot: URL
         let intro: URL
+        let psd: URL
         let date: Date
         let footagePlan: BackgroundFootagePlan?
         let useAllFootage: Bool
     }
 
     private func captureInputs() -> Inputs? {
-        guard let mediaRoot, let intro,
+        guard let mediaRoot, let intro, let psd,
               footagePlan != nil || (!collectionSelected && project != nil) else { return nil }
-        return Inputs(project: project, mediaRoot: mediaRoot, intro: intro, date: showDate,
+        return Inputs(project: project, mediaRoot: mediaRoot, intro: intro, psd: psd, date: showDate,
             footagePlan: footagePlan, useAllFootage: useAllFootage)
     }
 
     nonisolated private static func prepare(_ inputs: Inputs, directory: URL) throws -> Data {
         try Task.checkCancellation()
         let data = try BackgroundProjectPlanner.prepare(project: inputs.project, mediaRoot: inputs.mediaRoot,
-            intro: inputs.intro, showDate: inputs.date, workDirectory: directory, frames: 17_982,
+            intro: inputs.intro, psd: inputs.psd, showDate: inputs.date, workDirectory: directory, frames: 17_982,
             useAllFootage: inputs.useAllFootage, footagePlan: inputs.footagePlan,
             probe: { try NativeBackgroundClient.probe($0) })
         try Task.checkCancellation()

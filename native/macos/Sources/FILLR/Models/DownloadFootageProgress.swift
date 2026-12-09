@@ -12,12 +12,18 @@ struct DownloadFootageProgress {
         var available = collection?.available_ms ?? 0
         var pending = 0
         if conversionEnabled {
-            let convertedNames = Set(collection?.clips.map(\.filename) ?? [])
+            // A settled collection usually has no eligible sources. Defer
+            // the lookup table until a source actually needs a counterpart.
+            var convertedNames: Set<String>?
             for source in sources?.clips ?? [] {
-                let ext = URL(fileURLWithPath: source.filename).pathExtension.lowercased()
+                // Snapshot filenames are basenames, so avoid resolving file URLs on UI reads.
+                let ext = (source.filename as NSString).pathExtension.lowercased()
                 guard ["mpg", "mpeg", "m2v"].contains(ext), source.duration_ms > 0,
-                      !retiredSources.contains(source.filename),
-                      !convertedNames.contains(source.filename + ".ProResLT.mov") else { continue }
+                      !retiredSources.contains(source.filename) else { continue }
+                if convertedNames == nil {
+                    convertedNames = Set((collection?.clips ?? []).lazy.map(\.filename))
+                }
+                guard convertedNames?.contains(source.filename + ".ProResLT.mov") != true else { continue }
                 let (sum, overflow) = available.addingReportingOverflow(source.duration_ms)
                 available = overflow ? UInt64.max : sum
                 pending += 1

@@ -7,7 +7,7 @@ public enum BackgroundProjectPlanner {
 
     /// Creates a new private job directory, native artwork, and the renderer job.
     /// Existing directories are refused so source assets and earlier jobs survive.
-    public static func prepare(project: URL?, mediaRoot: URL, intro: URL, showDate: Date,
+    public static func prepare(project: URL?, mediaRoot: URL, intro: URL, psd: URL, showDate: Date,
                                workDirectory: URL, frames: Int = 17_982,
                                useAllFootage: Bool = false, footagePlan: BackgroundFootagePlan? = nil,
                                probe: (URL) throws -> [String: Any]) throws -> Data {
@@ -16,7 +16,7 @@ public enum BackgroundProjectPlanner {
         let root = mediaRoot.standardizedFileURL.resolvingSymlinksInPath()
         let project = project?.standardizedFileURL.resolvingSymlinksInPath()
         let intro = intro.standardizedFileURL.resolvingSymlinksInPath()
-        let psd = root.appendingPathComponent("Chabot News Backgrounds/Text Crawl.psd")
+        let psd = psd.standardizedFileURL.resolvingSymlinksInPath()
         for file in [intro, psd] + (footagePlan == nil ? project.map { [$0] } ?? [] : []) {
             guard (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else {
                 throw BackgroundPlanningError.invalid("Missing source file: \(file.path)")
@@ -210,11 +210,14 @@ public enum BackgroundProjectPlanner {
             if let value = value as? String { return Double(value) }
             return nil
         }
-        let reportedCount = number(stream["frame_count"] ?? stream["nb_frames"])
-        let exact = reportedCount.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        func positiveNumber(_ value: Any?) -> Double? {
+            number(value).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        }
+        // FFprobe can put "N/A" in an existing key. Try each subsequent
+        // representation when the earlier one is unavailable, not just absent.
+        let exact = positiveNumber(stream["frame_count"]) ?? positiveNumber(stream["nb_frames"])
         let format = metadata["format"] as? [String: Any]
-        let duration = number(stream["duration_seconds"] ?? stream["duration"] ?? format?["duration"])
-            .flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let duration = positiveNumber(stream["duration_seconds"]) ?? positiveNumber(stream["duration"]) ?? positiveNumber(format?["duration"])
         let count = exact ?? duration.map { ($0 * 30000 / 1001).rounded(.toNearestOrEven) }
         guard let count, count.isFinite, count >= 1, count <= Double(Int32.max), count.rounded(.down) == count else {
             throw BackgroundPlanningError.invalid("Intro has no valid complete frame count")
