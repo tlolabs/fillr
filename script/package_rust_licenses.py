@@ -6,6 +6,7 @@ import pathlib
 import subprocess
 
 PREFIXES = ('LICENSE', 'LICENCE', 'COPYING', 'COPYRIGHT', 'NOTICE')
+OBJC2_NOTICE_ROOT = pathlib.Path(__file__).resolve().parents[1] / 'licenses' / 'objc2-0.3.2'
 
 
 def collect(manifests, targets):
@@ -34,19 +35,30 @@ def collect(manifests, targets):
                 'Generated from the locked normal/build dependency graph; may include build tools.\n']
     for package in sorted(packages.values(), key=lambda p: (p['name'], p['version'])):
         root = pathlib.Path(package['manifest_path']).parent
+        notice_root = root
         notices = sorted(p for p in root.rglob('*') if p.is_file()
                          and p.name.upper().startswith(PREFIXES))
         if package.get('license_file'):
             license_file = root / package['license_file']
             if license_file not in notices:
                 notices.append(license_file)
+        if (not notices
+                and package['name'] in ('objc2-core-foundation', 'objc2-core-services')
+                and package['version'] == '0.3.2'
+                and package['source'] == 'registry+https://github.com/rust-lang/crates.io-index'
+                and package.get('repository') == 'https://github.com/madsmtm/objc2'
+                and package.get('license') == 'Zlib OR Apache-2.0 OR MIT'):
+            # These two published archives omit the workspace license declaration.
+            notice_root = OBJC2_NOTICE_ROOT
+            notices = [notice_root / name for name in
+                       ('LICENSE.md', 'LICENSE-APACHE-2.0.txt', 'NOTICE.txt')]
         if not notices or not package.get('license') and not package.get('license_file'):
             raise ValueError('Missing license declaration/text: ' + package['name'])
         sections.append('\n' + '=' * 72 + '\n' + package['name'] + ' ' + package['version']
                         + '\nLicense expression: ' + (package['license'] or 'See license file')
                         + '\nSource: ' + (package.get('repository') or package['source']) + '\n')
         for notice in notices:
-            sections.append('\n--- ' + str(notice.relative_to(root)) + ' ---\n'
+            sections.append('\n--- ' + str(notice.relative_to(notice_root)) + ' ---\n'
                             + notice.read_text(encoding='utf-8'))
     return '\n'.join(sections)
 

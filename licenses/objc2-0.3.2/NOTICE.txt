@@ -1,0 +1,6 @@
+The published objc2-core-foundation and objc2-core-services 0.3.2 archives omit
+the upstream workspace license files. The upstream declaration permits the
+Apache-2.0 option used for these distributions.
+
+Declaration: https://github.com/madsmtm/objc2/blob/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md
+Apache license text: https://www.apache.org/licenses/LICENSE-2.0.txt
