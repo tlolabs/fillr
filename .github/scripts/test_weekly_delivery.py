@@ -25,6 +25,37 @@ class DeliveryTests(unittest.TestCase):
         with patch.object(d.legacy.Gate,'select',return_value=({'include':[ITEM]},{})) as select:
             self.assertEqual(d.select(api,'v.*',['linux-x64'],BASE)[0],{'include':[ITEM]})
             select.assert_called_once_with('v.*',['linux-x64'],baseline=BASE)
+    def test_publication_uses_only_the_exact_smoke_job(self):
+        api = MagicMock(repo='tlolabs/fillr', root='repos/tlolabs/fillr')
+        failed = dict(ITEM, target='windows-arm64')
+        api.pages.return_value = [
+            dict(name='Smoke v1.0.7 (windows-arm64)', status='completed', conclusion='failure'),
+            dict(name='Smoke v1.0.7 (linux-x64)', status='completed', conclusion='success'),
+            dict(name='Smoke v1.0.8 (windows-arm64)', status='completed', conclusion='success'),
+        ]
+        self.assertFalse(d.smoke_allows_publish(api, failed, 42, 1))
+        self.assertTrue(d.smoke_allows_publish(api, ITEM, 42, 1))
+        api.pages.assert_called_with('repos/tlolabs/fillr/actions/runs/42/attempts/1/jobs', key='jobs')
+
+    def test_publication_fails_closed_without_exact_completed_smoke(self):
+        api = MagicMock(repo='tlolabs/fillr', root='repos/tlolabs/fillr')
+        job = dict(name='Smoke v1.0.7 (linux-x64)', status='completed', conclusion='success')
+        for jobs in ([], [job, job], [dict(job, status='in_progress')], [dict(job, conclusion=None)]):
+            with self.subTest(jobs=jobs):
+                api.pages.return_value = jobs
+                with self.assertRaises(d.legacy.GateError):
+                    d.smoke_allows_publish(api, ITEM, 42, 1)
+
+    def test_skipped_publication_does_not_mark_failed_smoke_as_delivered(self):
+        api = MagicMock(repo='tlolabs/fillr', root='repos/tlolabs/fillr')
+        api.pages.return_value = [
+            dict(name='Smoke v1.0.7 (linux-x64)', status='completed', conclusion='failure'),
+            dict(name='Publish v1.0.7 (linux-x64)', status='completed', conclusion='success'),
+        ]
+        with patch.object(d.legacy.Gate, 'mark') as mark:
+            self.assertEqual(d.finalize(api, {'include': [ITEM]}, 42, 1, 'url'), 1)
+            self.assertEqual(mark.call_args.args[1], 'failure')
+
     def test_publish_not_smoke_controls_completion(self):
         api=MagicMock(repo='tlolabs/ewaf',root='repos/tlolabs/ewaf')
         for outcome in ('success','failure',None):

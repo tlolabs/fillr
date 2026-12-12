@@ -230,8 +230,14 @@ with no assets. FILLR Windows targets also require the packaging script
 at the tagged commit to support `-SmokeOnly`.
 
 Native runners build the exact tagged commit and publish each passing target
-to that same release. Final ledger success requires both successful native
-smoke and successful publication; a missing package cannot count as delivery.
+to that same release. Each publication job checks the exact tag and target's
+completed smoke job before downloading an artifact. A failed smoke is reported
+by its original job, without a second misleading missing-artifact error; a
+successful smoke with a missing artifact still fails publication. The publish
+matrix honors run cancellation, while the finalizer still records known outcomes. Artifact
+names include tag, peeled commit, and target. Final ledger success requires
+both successful native smoke and successful publication; a missing package
+cannot count as delivery.
 The established no-automatic-retry policy remains in effect for attempted
 builds. Provably unstarted claims retain their original recovery provenance.
 A failed delivery requires inspection and explicit retry authorization.

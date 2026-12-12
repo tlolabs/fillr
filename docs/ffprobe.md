@@ -16,7 +16,7 @@ Run the matching build command:
 | --- | --- | --- |
 | macOS universal arm64 and x86-64 | `./script/build_ffprobe_macos.sh` | `dist/ffprobe-universal` |
 | Linux native x86-64 or ARM64 | `./script/build_ffprobe_linux.sh` | `dist/ffprobe-linux-$(uname -m)/ffprobe` |
-| Windows x64 or ARM64, in matching MSYS2 shell | `./script/build_ffprobe_windows.sh` | `dist/ffprobe-windows/ffprobe.exe` |
+| Windows x64 or ARM64, in matching MSYS2 shell with `patch` installed | `./script/build_ffprobe_windows.sh` | `dist/ffprobe-windows/ffprobe.exe` |
 
 macOS development packages the staged probe via `script/build_and_run.sh`. Linux development uses `script/run_linux.sh`, which stages it beside the debug executable. Windows release packaging uses `script/release_windows.ps1` after the matching MSYS2 build. Release scripts package the architecture-matched binary, `FFmpeg-LICENSE.txt`, `FFmpeg-BUILD.txt`, and the exact verified source archive. `FFmpeg-BUILD.txt` records the version, source URL, hash, target, compiler, build host, configure arguments, and `ffprobe -version` output. The executable itself reports its FFmpeg version, compiler, and configure arguments with `-version`.
 

@@ -4,6 +4,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$ROOT_DIR/script/ffprobe_common.sh"
+if ! command -v patch >/dev/null 2>&1; then
+  echo 'FFprobe build requires the MSYS2 patch package (pacman -S patch).' >&2
+  exit 127
+fi
 ARCHIVE="$(ffprobe_source_archive)"
 OUTPUT_DIR="${1:-$ROOT_DIR/dist/ffprobe-windows}"
 mkdir -p "$ROOT_DIR/target" "$OUTPUT_DIR"

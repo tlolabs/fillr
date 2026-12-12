@@ -6,7 +6,6 @@ import json
 import os
 import re
 import sys
-from urllib.parse import quote
 import weekly_release_smoke as legacy
 
 
@@ -43,19 +42,39 @@ def select(api, pattern, targets, baseline):
     return {'include': selected}, {'new': len(selected), 'deferred': deferred}
 
 
+def matching_jobs(jobs, phase, item):
+    name = f"{phase} {item['tag']} ({item['target']})"
+    return [job for job in jobs if job.get('name') == name]
+
+
+def smoke_allows_publish(api, item, run, attempt):
+    item = legacy.validate_item(item)
+    smoke = matching_jobs(
+        api.pages(f'{api.root}/actions/runs/{run}/attempts/{attempt}/jobs', key='jobs'),
+        'Smoke', item,
+    )
+    if len(smoke) != 1 or smoke[0].get('status') != 'completed':
+        raise legacy.GateError('Expected exactly one completed matching Smoke job')
+    result = smoke[0].get('conclusion')
+    if not isinstance(result, str) or not result:
+        raise legacy.GateError('Matching Smoke job has no conclusion')
+    if result != 'success':
+        print(f"Skipping publication for {item['tag']} ({item['target']}): native smoke {result}.")
+    return result == 'success'
+
+
 def finalize(api, matrix, run, attempt, url):
     jobs = list(api.pages(f'{api.root}/actions/runs/{run}/attempts/{attempt}/jobs', key='jobs'))
     gate = legacy.Gate(api)
     failures = 0
     for item in legacy.validate_matrix(matrix):
-        smoke = [j for j in jobs if j.get('name') == f"Smoke {item['tag']} ({item['target']})"]
+        smoke = matching_jobs(jobs, 'Smoke', item)
         if not smoke or (len(smoke) == 1 and legacy.job_proven_unstarted(smoke[0])):
             # Keep original pending provenance so the established gate can
             # recover provably unexecuted work, not retry an attempted build.
             failures += 1
             continue
-        name = f"Publish {item['tag']} ({item['target']})"
-        matches = [j for j in jobs if j.get('name') == name]
+        matches = matching_jobs(jobs, 'Publish', item)
         success = (len(smoke) == 1 and smoke[0].get('status') == 'completed'
                    and smoke[0].get('conclusion') == 'success' and len(matches) == 1 and matches[0].get('status') == 'completed' and matches[0].get('conclusion') == 'success')
         gate.mark(item, 'success' if success else 'failure',
@@ -66,7 +85,7 @@ def finalize(api, matrix, run, attempt, url):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['select', 'finalize'])
+    parser.add_argument('command', choices=['select', 'check-smoke', 'finalize'])
     parser.add_argument('--pattern')
     parser.add_argument('--targets')
     parser.add_argument('--baseline-file')
@@ -86,7 +105,14 @@ def main():
         return 0
     run, attempt, url = legacy.current_run(api)
     if os.environ.get('GITHUB_EVENT_NAME') != 'schedule' or attempt != 1:
-        raise legacy.GateError('Finalization requires a first scheduled attempt')
+        raise legacy.GateError('Delivery checks require a first scheduled attempt')
+    if args.command == 'check-smoke':
+        item = {'tag': os.environ['PACKAGE_TAG'], 'sha': os.environ['PACKAGE_SHA'],
+                'target': os.environ['PACKAGE_TARGET']}
+        publish = smoke_allows_publish(api, item, run, attempt)
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+            output.write(f"publish={str(publish).lower()}\n")
+        return 0
     return int(bool(finalize(api, json.loads(os.environ['SMOKE_MATRIX']), run, attempt, url)))
 
 
